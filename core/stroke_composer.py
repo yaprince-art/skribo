@@ -7,7 +7,7 @@ from PIL import Image
 def extract_strokes(sketch_image):
     """
     Transforme un croquis en liste de contours.
-    Les contours sont triés du plus long au plus court.
+    Les contours sont triés selon leur priorité puis leur longueur.
     """
 
     img = np.array(sketch_image.convert("L"))
@@ -33,15 +33,27 @@ def extract_strokes(sketch_image):
 
         points = contour.reshape(-1, 2).tolist()
 
+        # Priorité automatique
+        if length > 600:
+            priority = 1
+        elif length > 300:
+            priority = 2
+        elif length > 120:
+            priority = 3
+        else:
+            priority = 4
+
         strokes.append({
             "id": i,
             "points": points,
             "length": length,
-            "priority": 1
+            "priority": priority
         })
 
-    # Les plus grands contours en premier
-    strokes.sort(key=lambda s: s["length"], reverse=True)
+    # Tri intelligent : priorité puis longueur
+    strokes.sort(
+        key=lambda s: (s["priority"], -s["length"])
+    )
 
     return strokes
 
