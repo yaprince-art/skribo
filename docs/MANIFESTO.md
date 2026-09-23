@@ -32,3 +32,10 @@ Créer un moteur de scènes capable de transformer des idées, des images et des
 
 Un trait. Une scène. Une histoire.
 Le 23 septembre 2026, Núr a dessiné sa première histoire. À partir de ce jour, SKRIBO n'était plus une idée : c'était un studio en train de naître.
+---
+
+## Premier souvenir
+
+Le 23 septembre 2026, Núr a dessiné sa première histoire.
+
+À partir de ce jour, SKRIBO n'était plus une idée : c'était un studio en train de naître.
