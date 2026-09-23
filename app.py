@@ -1,42 +1,69 @@
 
+from pathlib import Path
+
 import streamlit as st
-from PIL import Image
 
-from image_processing import convert_to_sketch
-from core.animation import generate_draw_animation
-
-st.set_page_config(page_title="SKRIBO", layout="wide")
-
-st.title("✏️ SKRIBO - Whiteboard Generator")
-st.write("Premier moteur d'animation Whiteboard.")
-
-uploaded_file = st.file_uploader(
-    "Choisir une image",
-    type=["png", "jpg", "jpeg"]
+st.set_page_config(
+    page_title="SKRIBO Studio",
+    page_icon="✏️",
+    layout="wide"
 )
 
-if uploaded_file:
+logo = Path("assets/images/logo.png")
 
-    original = Image.open(uploaded_file)
+col1, col2 = st.columns([1,5])
 
-    sketch = convert_to_sketch(original)
+with col1:
+    if logo.exists():
+        st.image(str(logo), width=80)
 
-    col1, col2 = st.columns(2)
+with col2:
+    st.title("SKRIBO Studio")
+    st.caption("Un trait. Une scène. Une histoire.")
 
-    with col1:
-        st.subheader("Original")
-        st.image(original, use_container_width=True)
+st.divider()
 
-    with col2:
-        st.subheader("Croquis")
-        st.image(sketch, use_container_width=True)
+left, right = st.columns([2,3])
 
-    if st.button("🎬 Générer l'animation"):
+with left:
 
-        with st.spinner("Le crayon dessine..."):
+    st.subheader("🎬 Projet")
 
-            gif_path = generate_draw_animation(sketch)
+    st.metric("Scènes", "3")
+    st.metric("Durée", "7 s")
 
-        st.success("Animation générée !")
+    st.subheader("✨ Styles")
 
-        st.image(gif_path, use_container_width=True)
+    st.radio(
+        "Style principal",
+        [
+            "Whiteboard",
+            "Whiteboard Couleur",
+            "Story",
+            "Mixte"
+        ]
+    )
+
+with right:
+
+    st.subheader("🖼 Aperçu")
+
+    st.info(
+        "L'aperçu du projet apparaîtra ici."
+    )
+
+st.divider()
+
+st.subheader("Timeline")
+
+st.markdown(
+    """
+    **🎬 Introduction** — 2 s
+
+    **🎬 Le cœur pur** — 3 s
+
+    **🎬 Conclusion** — 2 s
+    """
+)
+
+st.success("Bienvenue dans SKRIBO Studio Alpha 0.2")
