@@ -1,7 +1,10 @@
 
 from pathlib import Path
+from PIL import Image
 
 import streamlit as st
+
+from core.director_preview import play_scene
 
 st.set_page_config(
     page_title="SKRIBO Studio",
@@ -11,7 +14,8 @@ st.set_page_config(
 
 logo = Path("assets/images/logo.png")
 
-col1, col2 = st.columns([1,5])
+# En-tête
+col1, col2 = st.columns([1, 5])
 
 with col1:
     if logo.exists():
@@ -23,10 +27,11 @@ with col2:
 
 st.divider()
 
-left, right = st.columns([2,3])
+# Deux colonnes principales
+left, right = st.columns([2, 3])
 
+# Colonne gauche
 with left:
-
     st.subheader("🎬 Projet")
 
     st.metric("Scènes", "3")
@@ -44,16 +49,30 @@ with left:
         ]
     )
 
+# Colonne droite
 with right:
+    st.subheader("🖼 Director Preview")
 
-    st.subheader("🖼 Aperçu")
+    preview_path = Path("assets/images/Nur.jpeg")
 
-    st.info(
-        "L'aperçu du projet apparaîtra ici."
-    )
+    if preview_path.exists():
+        preview = Image.open(preview_path)
+
+        st.image(
+            preview,
+            caption="Projet prêt",
+            use_container_width=True
+        )
+
+        if st.button("▶ Lire l'aperçu"):
+            play_scene(preview, duration=3)
+
+    else:
+        st.info("Ajoute 'assets/images/Nur.jpeg' pour activer le Director Preview.")
 
 st.divider()
 
+# Timeline
 st.subheader("Timeline")
 
 st.markdown(
