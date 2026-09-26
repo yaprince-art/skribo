@@ -18,7 +18,7 @@ for col, scene in zip(cols, SCENES):
     with col:
         active = scene["id"] == st.session_state.selected_scene["id"]
 
-        label = "🟣 " + scene["title"] if active else "⚪ " + scene["title"]
+        label = "🎬 " + scene["title"] if active else "▫️ " + scene["title"]
 
         if st.button(label, key=f"timeline_{scene['id']}", use_container_width=True):
             st.session_state.selected_scene = scene

@@ -13,9 +13,15 @@ st.set_page_config(
     layout="wide"
 )
 
-# Mémoire de la scène sélectionnée
+# ---------------------------
+# État de l'application
+# ---------------------------
+
 if "selected_scene" not in st.session_state:
     st.session_state.selected_scene = SCENES[0]
+
+if "is_playing" not in st.session_state:
+    st.session_state.is_playing = False
 
 logo = Path("assets/images/logo.png")
 
@@ -41,7 +47,8 @@ st.divider()
 
 left, right = st.columns([2, 3])
 
-# Colonne gauche
+# ===== Colonne gauche =====
+
 with left:
     st.subheader("🎬 Projet")
 
@@ -60,7 +67,8 @@ with left:
         ]
     )
 
-# Colonne droite
+# ===== Colonne droite =====
+
 with right:
     st.subheader("🖼 Director Preview")
 
@@ -76,8 +84,18 @@ with right:
             use_container_width=True
         )
 
-        if st.button(f"▶ Lire : {scene['title']}"):
-            play_scene(preview, duration=scene["duration"])
+        if not st.session_state.is_playing:
+
+            if st.button(f"▶ Lire : {scene['title']}"):
+                st.session_state.is_playing = True
+
+                play_scene(preview, duration=scene["duration"])
+
+                st.session_state.is_playing = False
+                st.rerun()
+
+        else:
+            st.button("🎬 Lecture en cours...", disabled=True)
 
     else:
         st.warning(f"Image introuvable : {preview_path}")
@@ -96,7 +114,7 @@ for col, scene in zip(cols, SCENES):
 
         active = scene["id"] == st.session_state.selected_scene["id"]
 
-        label = "🟣 " + scene["title"] if active else "⚪ " + scene["title"]
+        label = "🎬 " + scene["title"] if active else "▫️ " + scene["title"]
 
         if st.button(label, key=f"scene_{scene['id']}", use_container_width=True):
             st.session_state.selected_scene = scene
@@ -105,4 +123,4 @@ for col, scene in zip(cols, SCENES):
         st.caption(f"{scene['duration']} s")
         st.caption(scene["style"])
 
-st.success("Bienvenue dans SKRIBO Studio Alpha 0.2")
+st.success("Bienvenue dans SKRIBO Studio Alpha 0.3 — The Hand Arrives")
