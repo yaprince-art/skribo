@@ -73,16 +73,21 @@ with right:
 st.divider()
 
 # Timeline
-st.subheader("Timeline")
 
-st.markdown(
-    """
-    **🎬 Introduction** — 2 s
+from core.scenes import SCENES
 
-    **🎬 Le cœur pur** — 3 s
+st.divider()
+st.subheader("🎞 Timeline")
 
-    **🎬 Conclusion** — 2 s
-    """
-)
+cols = st.columns(len(SCENES))
+
+for col, scene in zip(cols, SCENES):
+    with col:
+        st.button(
+            f"🎬 {scene['title']}",
+            use_container_width=True
+        )
+        st.caption(f"{scene['duration']} s")
+        st.caption(scene["style"])
 
 st.success("Bienvenue dans SKRIBO Studio Alpha 0.2")
