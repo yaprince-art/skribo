@@ -101,39 +101,45 @@ with left:
 with right:
     st.subheader("🖼 Director Preview")
 
-    scene = st.session_state.selected_scene
-    preview_path = Path(scene["image"])
+    # Vérification qu'il y a au moins une scène
+    if len(st.session_state.scenes) > 0:
+        scene = st.session_state.selected_scene
+        preview_path = Path(scene["image"])
 
-    if preview_path.exists():
-        preview = Image.open(preview_path)
+        if preview_path.exists():
+            preview = Image.open(preview_path)
 
-        st.image(
-            preview,
-            caption=f"Projet : {scene['title']}",
-            use_container_width=True
-        )
-
-        if not st.session_state.is_playing:
-            if st.button(
-                f"▶ Lire : {scene['title']}",
+            st.image(
+                preview,
+                caption=f"Projet : {scene['title']}",
                 use_container_width=True
-            ):
-                st.session_state.is_playing = True
-                play_scene(
-                    preview,
-                    duration=scene["duration"]
+            )
+
+            if not st.session_state.is_playing:
+                if st.button(
+                    f"▶ Lire : {scene['title']}",
+                    use_container_width=True
+                ):
+                    st.session_state.is_playing = True
+                    play_scene(
+                        preview,
+                        duration=scene["duration"]
+                    )
+                    st.session_state.is_playing = False
+                    st.rerun()
+            else:
+                st.button(
+                    "🎬 Lecture en cours...",
+                    disabled=True,
+                    use_container_width=True
                 )
-                st.session_state.is_playing = False
-                st.rerun()
         else:
-            st.button(
-                "🎬 Lecture en cours...",
-                disabled=True,
-                use_container_width=True
+            st.warning(
+                f"Image introuvable : {preview_path}"
             )
     else:
         st.warning(
-            f"Image introuvable : {preview_path}"
+            "Aucune scène dans le storyboard. Ajoutez une scène pour commencer."
         )
 
 
@@ -158,8 +164,6 @@ with st.expander("➕ Ajouter une nouvelle scène", expanded=False):
                 "Style", 
                 ["Whiteboard", "Whiteboard Couleur", "Story", "Mixte"]
             )
-            # Pour le J4.2, on utilise un chemin texte pour rester simple et stable.
-            # L'upload de fichier sera une évolution future.
             new_image = st.text_input("Chemin de l'image", value="assets/images/Nur.jpeg")
         
         submitted = st.form_submit_button("✅ Ajouter la scène au Storyboard")
@@ -196,74 +200,136 @@ with st.expander("➕ Ajouter une nouvelle scène", expanded=False):
 # ============================================================
 
 # On utilise maintenant st.session_state.scenes au lieu de la liste statique
-cols = st.columns(len(st.session_state.scenes))
+if len(st.session_state.scenes) > 0:
+    cols = st.columns(len(st.session_state.scenes))
 
-for col, scene in zip(cols, st.session_state.scenes):
-    with col:
-        active = (scene["id"] == st.session_state.selected_scene["id"])
+    for col, scene in zip(cols, st.session_state.scenes):
+        with col:
+            active = (scene["id"] == st.session_state.selected_scene["id"])
 
-        # --------------------------------------------
-        # Carte visuelle
-        # --------------------------------------------
-        if active:
-            st.markdown(
-                """
-                <div style="
-                    border: 3px solid #111;
-                    border-radius: 12px;
-                    padding: 8px;
-                    margin-bottom: 8px;
-                    background-color: #f5f5f5;
-                ">
-                """,
-                unsafe_allow_html=True
-            )
-        else:
-            st.markdown(
-                """
-                <div style="
-                    border: 1px solid #ccc;
-                    border-radius: 12px;
-                    padding: 8px;
-                    margin-bottom: 8px;
-                ">
-                """,
-                unsafe_allow_html=True
-            )
+            # --------------------------------------------
+            # Carte visuelle
+            # --------------------------------------------
+            if active:
+                st.markdown(
+                    """
+                    <div style="
+                        border: 3px solid #111;
+                        border-radius: 12px;
+                        padding: 8px;
+                        margin-bottom: 8px;
+                        background-color: #f5f5f5;
+                    ">
+                    """,
+                    unsafe_allow_html=True
+                )
+            else:
+                st.markdown(
+                    """
+                    <div style="
+                        border: 1px solid #ccc;
+                        border-radius: 12px;
+                        padding: 8px;
+                        margin-bottom: 8px;
+                    ">
+                    """,
+                    unsafe_allow_html=True
+                )
 
-        # --------------------------------------------
-        # Miniature
-        # --------------------------------------------
-        image_path = Path(scene["image"])
+            # --------------------------------------------
+            # Miniature
+            # --------------------------------------------
+            image_path = Path(scene["image"])
 
-        if image_path.exists():
-            st.image(str(image_path), use_container_width=True)
-        else:
-            st.warning("Miniature introuvable")
+            if image_path.exists():
+                st.image(str(image_path), use_container_width=True)
+            else:
+                st.warning("Miniature introuvable")
 
-        # --------------------------------------------
-        # Informations
-        # --------------------------------------------
-        if active:
-            st.markdown(f"### 🎬 {scene['title']}")
-        else:
-            st.markdown(f"### {scene['title']}")
+            # --------------------------------------------
+            # Informations
+            # --------------------------------------------
+            if active:
+                st.markdown(f"### 🎬 {scene['title']}")
+            else:
+                st.markdown(f"### {scene['title']}")
 
-        st.caption(f"⏱ {scene['duration']} secondes")
-        st.caption(f"✏️ {scene['style']}")
+            st.caption(f"⏱ {scene['duration']} secondes")
+            st.caption(f"✏️ {scene['style']}")
 
-        # --------------------------------------------
-        # Sélection
-        # --------------------------------------------
-        if st.button(
-            "🎯 Sélectionner",
-            key=f"select_scene_{scene['id']}",
-            use_container_width=True
-        ):
-            st.session_state.selected_scene = scene
-            st.rerun()
+            # --------------------------------------------
+            # Actions (Sélection + Suppression J4.3)
+            # --------------------------------------------
+            
+            # Bouton de sélection
+            if st.button(
+                "🎯 Sélectionner",
+                key=f"select_scene_{scene['id']}",
+                use_container_width=True
+            ):
+                st.session_state.selected_scene = scene
+                st.rerun()
+            
+            # Bouton de suppression avec double confirmation
+            delete_key = f"delete_confirm_{scene['id']}"
+            
+            if delete_key not in st.session_state:
+                st.session_state[delete_key] = False
+            
+            if not st.session_state[delete_key]:
+                # Premier clic : demande de confirmation
+                if st.button(
+                    "⚠️ Supprimer",
+                    key=f"delete_warn_{scene['id']}",
+                    use_container_width=True
+                ):
+                    st.session_state[delete_key] = True
+                    st.rerun()
+            else:
+                # Second clic : confirmation finale
+                col_del1, col_del2 = st.columns(2)
+                
+                with col_del1:
+                    if st.button(
+                        "🗑 Confirmer",
+                        key=f"delete_confirm_btn_{scene['id']}",
+                        use_container_width=True
+                    ):
+                        # Protection : empêcher de supprimer la dernière scène
+                        if len(st.session_state.scenes) == 1:
+                            st.error("Impossible de supprimer la dernière scène restante.")
+                            st.session_state[delete_key] = False
+                        else:
+                            # Suppression de la scène
+                            st.session_state.scenes = [
+                                s for s in st.session_state.scenes 
+                                if s["id"] != scene["id"]
+                            ]
+                            
+                            # Si on a supprimé la scène sélectionnée, en sélectionner une autre
+                            if st.session_state.selected_scene["id"] == scene["id"]:
+                                st.session_state.selected_scene = st.session_state.scenes[0]
+                            
+                            # Reset de l'état de confirmation
+                            st.session_state[delete_key] = False
+                            
+                            st.success(f"Scène '{scene['title']}' supprimée.")
+                            st.rerun()
+                
+                with col_del2:
+                    if st.button(
+                        "❌ Annuler",
+                        key=f"delete_cancel_{scene['id']}",
+                        use_container_width=True
+                    ):
+                        st.session_state[delete_key] = False
+                        st.rerun()
 
-        st.markdown("</div>", unsafe_allow_html=True)
+            st.markdown("</div>", unsafe_allow_html=True)
+else:
+    st.warning(
+        "Le storyboard est vide. Ajoutez une scène pour commencer."
+    )
 
 
 # ============================================================
@@ -272,5 +338,5 @@ for col, scene in zip(cols, st.session_state.scenes):
 
 st.divider()
 st.success(
-    "SKRIBO Studio — J4.2 : Ajout dynamique de scènes validé"
+    "SKRIBO Studio — J4.3 : Suppression de scènes validée"
 )
