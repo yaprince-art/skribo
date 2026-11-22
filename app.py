@@ -1,11 +1,11 @@
+import copy
 from pathlib import Path
 
 from PIL import Image
-
 import streamlit as st
 
 from core.director_preview import play_scene
-from core.scenes import SCENES
+from core.scenes import SCENES as DEFAULT_SCENES
 
 
 # ============================================================
@@ -20,11 +20,16 @@ st.set_page_config(
 
 
 # ============================================================
-# ÉTAT DE L'APPLICATION
+# ÉTAT DE L'APPLICATION (SESSION STATE)
 # ============================================================
 
+# Initialisation des scènes dynamiques à partir du modèle par défaut
+if "scenes" not in st.session_state:
+    st.session_state.scenes = copy.deepcopy(DEFAULT_SCENES)
+
+# Initialisation de la scène sélectionnée
 if "selected_scene" not in st.session_state:
-    st.session_state.selected_scene = SCENES[0]
+    st.session_state.selected_scene = st.session_state.scenes[0]
 
 if "is_playing" not in st.session_state:
     st.session_state.is_playing = False
@@ -63,17 +68,17 @@ left, right = st.columns([2, 3])
 # ============================================================
 
 with left:
-
     st.subheader("🎬 Projet")
 
+    # Utilisation de st.session_state.scenes pour les calculs dynamiques
     st.metric(
         "Scènes",
-        len(SCENES)
+        len(st.session_state.scenes)
     )
 
     st.metric(
         "Durée",
-        f"{sum(scene['duration'] for scene in SCENES)} s"
+        f"{sum(scene['duration'] for scene in st.session_state.scenes)} s"
     )
 
     st.subheader("✨ Styles")
@@ -94,15 +99,12 @@ with left:
 # ============================================================
 
 with right:
-
     st.subheader("🖼 Director Preview")
 
     scene = st.session_state.selected_scene
-
     preview_path = Path(scene["image"])
 
     if preview_path.exists():
-
         preview = Image.open(preview_path)
 
         st.image(
@@ -112,71 +114,97 @@ with right:
         )
 
         if not st.session_state.is_playing:
-
             if st.button(
                 f"▶ Lire : {scene['title']}",
                 use_container_width=True
             ):
-
                 st.session_state.is_playing = True
-
                 play_scene(
                     preview,
                     duration=scene["duration"]
                 )
-
                 st.session_state.is_playing = False
-
                 st.rerun()
-
         else:
-
             st.button(
                 "🎬 Lecture en cours...",
                 disabled=True,
                 use_container_width=True
             )
-
     else:
-
         st.warning(
             f"Image introuvable : {preview_path}"
         )
 
 
 # ============================================================
-# STORYBOARD
+# FORMULAIRE D'AJOUT DE SCÈNE (J4.2)
 # ============================================================
 
 st.divider()
-
 st.subheader("🎞 Storyboard")
+st.caption("Sélectionnez une scène pour la charger dans le Director Preview.")
 
-st.caption(
-    "Sélectionnez une scène pour la charger dans le Director Preview."
-)
+with st.expander("➕ Ajouter une nouvelle scène", expanded=False):
+    with st.form("add_scene_form"):
+        col_f1, col_f2 = st.columns(2)
+        
+        with col_f1:
+            new_title = st.text_input("Titre de la scène", value="Nouvelle scène")
+            new_duration = st.number_input("Durée (secondes)", min_value=0.5, step=0.5, value=2.0)
+            
+        with col_f2:
+            new_style = st.selectbox(
+                "Style", 
+                ["Whiteboard", "Whiteboard Couleur", "Story", "Mixte"]
+            )
+            # Pour le J4.2, on utilise un chemin texte pour rester simple et stable.
+            # L'upload de fichier sera une évolution future.
+            new_image = st.text_input("Chemin de l'image", value="assets/images/Nur.jpeg")
+        
+        submitted = st.form_submit_button("✅ Ajouter la scène au Storyboard")
+        
+        if submitted:
+            if not new_title.strip():
+                st.error("Le titre de la scène ne peut pas être vide.")
+            else:
+                # Calcul du prochain ID disponible
+                max_id = max((scene["id"] for scene in st.session_state.scenes), default=0)
+                new_id = max_id + 1
+                
+                # Création de la nouvelle scène
+                new_scene = {
+                    "id": new_id,
+                    "title": new_title.strip(),
+                    "duration": float(new_duration),
+                    "style": new_style,
+                    "image": new_image.strip()
+                }
+                
+                # Ajout à la liste dynamique
+                st.session_state.scenes.append(new_scene)
+                
+                # On la sélectionne automatiquement pour un retour visuel immédiat
+                st.session_state.selected_scene = new_scene
+                
+                st.success(f"Scène '{new_title}' ajoutée avec succès !")
+                st.rerun()
 
 
 # ============================================================
-# CARTES DES SCÈNES
+# CARTES DES SCÈNES (STORYBOARD DYNAMIQUE)
 # ============================================================
 
-cols = st.columns(len(SCENES))
+# On utilise maintenant st.session_state.scenes au lieu de la liste statique
+cols = st.columns(len(st.session_state.scenes))
 
-
-for col, scene in zip(cols, SCENES):
-
+for col, scene in zip(cols, st.session_state.scenes):
     with col:
-
-        active = (
-            scene["id"]
-            == st.session_state.selected_scene["id"]
-        )
+        active = (scene["id"] == st.session_state.selected_scene["id"])
 
         # --------------------------------------------
         # Carte visuelle
         # --------------------------------------------
-
         if active:
             st.markdown(
                 """
@@ -190,7 +218,6 @@ for col, scene in zip(cols, SCENES):
                 """,
                 unsafe_allow_html=True
             )
-
         else:
             st.markdown(
                 """
@@ -207,64 +234,36 @@ for col, scene in zip(cols, SCENES):
         # --------------------------------------------
         # Miniature
         # --------------------------------------------
-
         image_path = Path(scene["image"])
 
         if image_path.exists():
-
-            st.image(
-                str(image_path),
-                use_container_width=True
-            )
-
+            st.image(str(image_path), use_container_width=True)
         else:
-
-            st.warning(
-                "Miniature introuvable"
-            )
+            st.warning("Miniature introuvable")
 
         # --------------------------------------------
         # Informations
         # --------------------------------------------
-
         if active:
-
-            st.markdown(
-                f"### 🎬 {scene['title']}"
-            )
-
+            st.markdown(f"### 🎬 {scene['title']}")
         else:
+            st.markdown(f"### {scene['title']}")
 
-            st.markdown(
-                f"### {scene['title']}"
-            )
-
-        st.caption(
-            f"⏱ {scene['duration']} secondes"
-        )
-
-        st.caption(
-            f"✏️ {scene['style']}"
-        )
+        st.caption(f"⏱ {scene['duration']} secondes")
+        st.caption(f"✏️ {scene['style']}")
 
         # --------------------------------------------
         # Sélection
         # --------------------------------------------
-
         if st.button(
             "🎯 Sélectionner",
             key=f"select_scene_{scene['id']}",
             use_container_width=True
         ):
-
             st.session_state.selected_scene = scene
-
             st.rerun()
 
-        st.markdown(
-            "</div>",
-            unsafe_allow_html=True
-        )
+        st.markdown("</div>", unsafe_allow_html=True)
 
 
 # ============================================================
@@ -272,8 +271,6 @@ for col, scene in zip(cols, SCENES):
 # ============================================================
 
 st.divider()
-
 st.success(
-    "Bienvenue dans SKRIBO Studio Alpha 0.3 — "
-    "The Hand Arrives"
+    "SKRIBO Studio — J4.2 : Ajout dynamique de scènes validé"
 )
