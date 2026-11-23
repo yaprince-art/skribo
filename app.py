@@ -23,20 +23,24 @@ st.set_page_config(
 # ÉTAT DE L'APPLICATION (SESSION STATE)
 # ============================================================
 
-# Initialisation des scènes dynamiques à partir du modèle par défaut
 if "scenes" not in st.session_state:
     st.session_state.scenes = copy.deepcopy(DEFAULT_SCENES)
 
-# Initialisation de la scène sélectionnée
 if "selected_scene" not in st.session_state:
     st.session_state.selected_scene = st.session_state.scenes[0]
 
 if "is_playing" not in st.session_state:
     st.session_state.is_playing = False
 
-# J4.4 : ID de la scène en cours d'édition (None si aucune)
 if "editing_scene_id" not in st.session_state:
     st.session_state.editing_scene_id = None
+
+# J4.6 : Mode séquence
+if "sequence_mode" not in st.session_state:
+    st.session_state.sequence_mode = False
+
+if "current_sequence_index" not in st.session_state:
+    st.session_state.current_sequence_index = 0
 
 
 logo = Path("assets/images/logo.png")
@@ -93,7 +97,8 @@ with left:
             "Whiteboard Couleur",
             "Story",
             "Mixte"
-        ]
+        ],
+        disabled=st.session_state.is_playing
     )
 
 
@@ -105,7 +110,12 @@ with right:
     st.subheader("🖥 Director Preview")
 
     if len(st.session_state.scenes) > 0:
-        scene = st.session_state.selected_scene
+        # En mode séquence, on utilise la scène à l'index courant
+        if st.session_state.sequence_mode:
+            scene = st.session_state.scenes[st.session_state.current_sequence_index]
+        else:
+            scene = st.session_state.selected_scene
+
         preview_path = Path(scene["image"])
 
         if preview_path.exists():
@@ -117,24 +127,88 @@ with right:
                 use_container_width=True
             )
 
-            if not st.session_state.is_playing:
-                if st.button(
-                    f"▶ Lire : {scene['title']}",
-                    use_container_width=True
-                ):
-                    st.session_state.is_playing = True
-                    play_scene(
-                        preview,
-                        duration=scene["duration"]
-                    )
-                    st.session_state.is_playing = False
-                    st.rerun()
-            else:
+            # --------------------------------------------
+            # GESTION DE LA LECTURE AVEC PROTECTION
+            # --------------------------------------------
+            
+            if st.session_state.is_playing:
+                # Pendant la lecture : message clair + spinner
+                st.warning("🎬 Lecture en cours... Veuillez patienter.")
+                st.spinner("Animation en cours")
+                
+                # Bouton d'arrêt visible mais informatif
                 st.button(
-                    "🎬 Lecture en cours...",
+                    "⏹ Arrêter (après cette scène)",
                     disabled=True,
-                    use_container_width=True
+                    use_container_width=True,
+                    help="L'arrêt s'effectuera automatiquement à la fin de cette scène"
                 )
+            else:
+                # Hors lecture : boutons de contrôle normaux
+                if st.session_state.sequence_mode:
+                    col_play, col_next, col_stop = st.columns(3)
+                    
+                    with col_play:
+                        if st.button(
+                            f"▶ Lire : {scene['title']}",
+                            use_container_width=True,
+                            key="btn_play_scene"
+                        ):
+                            st.session_state.is_playing = True
+                            try:
+                                play_scene(
+                                    preview,
+                                    duration=scene["duration"]
+                                )
+                            except Exception as e:
+                                st.error(f"Erreur lors de la lecture : {e}")
+                            finally:
+                                st.session_state.is_playing = False
+                                st.rerun()
+                    
+                    with col_next:
+                        is_last_scene = (st.session_state.current_sequence_index == len(st.session_state.scenes) - 1)
+                        
+                        if is_last_scene:
+                            if st.button(
+                                "🔄 Recommencer",
+                                use_container_width=True
+                            ):
+                                st.session_state.current_sequence_index = 0
+                                st.rerun()
+                        else:
+                            if st.button(
+                                "▶ Scène suivante",
+                                use_container_width=True
+                            ):
+                                st.session_state.current_sequence_index += 1
+                                st.rerun()
+                    
+                    with col_stop:
+                        if st.button(
+                            "⏹ Quitter le mode séquence",
+                            use_container_width=True
+                        ):
+                            st.session_state.sequence_mode = False
+                            st.session_state.current_sequence_index = 0
+                            st.rerun()
+                else:
+                    if st.button(
+                        f"▶ Lire : {scene['title']}",
+                        use_container_width=True,
+                        key="btn_play_scene"
+                    ):
+                        st.session_state.is_playing = True
+                        try:
+                            play_scene(
+                                preview,
+                                duration=scene["duration"]
+                            )
+                        except Exception as e:
+                            st.error(f"Erreur lors de la lecture : {e}")
+                        finally:
+                            st.session_state.is_playing = False
+                            st.rerun()
         else:
             st.warning(
                 f"Image introuvable : {preview_path}"
@@ -155,6 +229,22 @@ st.caption(
     "Sélectionnez une scène pour la charger dans le Director Preview. "
     "Utilisez ⬅️ et ➡️ pour réorganiser votre film."
 )
+
+
+# ============================================================
+# BOUTON LIRE TOUT LE FILM (J4.6)
+# ============================================================
+
+if len(st.session_state.scenes) > 0 and not st.session_state.sequence_mode:
+    if st.button(
+        "🎬 Lire tout le film",
+        use_container_width=True,
+        type="primary",
+        disabled=st.session_state.is_playing
+    ):
+        st.session_state.sequence_mode = True
+        st.session_state.current_sequence_index = 0
+        st.rerun()
 
 
 # ============================================================
@@ -179,24 +269,28 @@ with st.expander("✏️ Modifier une scène", expanded=is_editing):
                 with col_e1:
                     edit_title = st.text_input(
                         "Titre de la scène",
-                        value=scene_to_edit["title"]
+                        value=scene_to_edit["title"],
+                        disabled=st.session_state.is_playing
                     )
                     edit_duration = st.number_input(
                         "Durée (secondes)",
                         min_value=0.5,
                         step=0.5,
-                        value=float(scene_to_edit["duration"])
+                        value=float(scene_to_edit["duration"]),
+                        disabled=st.session_state.is_playing
                     )
 
                 with col_e2:
                     edit_style = st.selectbox(
                         "Style",
                         ["Whiteboard", "Whiteboard Couleur", "Story", "Mixte"],
-                        index=["Whiteboard", "Whiteboard Couleur", "Story", "Mixte"].index(scene_to_edit["style"])
+                        index=["Whiteboard", "Whiteboard Couleur", "Story", "Mixte"].index(scene_to_edit["style"]),
+                        disabled=st.session_state.is_playing
                     )
                     edit_image = st.text_input(
                         "Chemin de l'image",
-                        value=scene_to_edit["image"]
+                        value=scene_to_edit["image"],
+                        disabled=st.session_state.is_playing
                     )
 
                 col_submit, col_cancel = st.columns(2)
@@ -204,13 +298,15 @@ with st.expander("✏️ Modifier une scène", expanded=is_editing):
                 with col_submit:
                     save_edits = st.form_submit_button(
                         "💾 Enregistrer les modifications",
-                        use_container_width=True
+                        use_container_width=True,
+                        disabled=st.session_state.is_playing
                     )
 
                 with col_cancel:
                     cancel_edits = st.form_submit_button(
                         "❌ Annuler",
-                        use_container_width=True
+                        use_container_width=True,
+                        disabled=st.session_state.is_playing
                     )
 
                 if save_edits:
@@ -251,17 +347,35 @@ with st.expander("➕ Ajouter une nouvelle scène", expanded=False):
         col_f1, col_f2 = st.columns(2)
 
         with col_f1:
-            new_title = st.text_input("Titre de la scène", value="Nouvelle scène")
-            new_duration = st.number_input("Durée (secondes)", min_value=0.5, step=0.5, value=2.0)
+            new_title = st.text_input(
+                "Titre de la scène", 
+                value="Nouvelle scène",
+                disabled=st.session_state.is_playing
+            )
+            new_duration = st.number_input(
+                "Durée (secondes)", 
+                min_value=0.5, 
+                step=0.5, 
+                value=2.0,
+                disabled=st.session_state.is_playing
+            )
 
         with col_f2:
             new_style = st.selectbox(
                 "Style",
-                ["Whiteboard", "Whiteboard Couleur", "Story", "Mixte"]
+                ["Whiteboard", "Whiteboard Couleur", "Story", "Mixte"],
+                disabled=st.session_state.is_playing
             )
-            new_image = st.text_input("Chemin de l'image", value="assets/images/Nur.jpeg")
+            new_image = st.text_input(
+                "Chemin de l'image", 
+                value="assets/images/Nur.jpeg",
+                disabled=st.session_state.is_playing
+            )
 
-        submitted = st.form_submit_button("✅ Ajouter la scène au Storyboard")
+        submitted = st.form_submit_button(
+            "✅ Ajouter la scène au Storyboard",
+            disabled=st.session_state.is_playing
+        )
 
         if submitted:
             if not new_title.strip():
@@ -286,144 +400,149 @@ with st.expander("➕ Ajouter une nouvelle scène", expanded=False):
 
 
 # ============================================================
-# CARTES DES SCÈNES (STORYBOARD DYNAMIQUE)
+# CARTES DES SCÈNES (STORYBOARD DYNAMIQUE EN GRILLE)
 # ============================================================
 
 scenes = st.session_state.scenes
 total_scenes = len(scenes)
+MAX_COLS_PER_ROW = 4
 
 if total_scenes > 0:
-    cols = st.columns(total_scenes)
+    for row_start in range(0, total_scenes, MAX_COLS_PER_ROW):
+        row_scenes = scenes[row_start : row_start + MAX_COLS_PER_ROW]
+        
+        cols = st.columns(len(row_scenes))
+        
+        for col_idx, (col, scene) in enumerate(zip(cols, row_scenes)):
+            actual_index = row_start + col_idx
+            
+            with col:
+                # En mode séquence, la scène active est celle à l'index courant
+                if st.session_state.sequence_mode:
+                    active = (actual_index == st.session_state.current_sequence_index)
+                else:
+                    active = (scene["id"] == st.session_state.selected_scene["id"])
 
-    for index, (col, scene) in enumerate(zip(cols, scenes)):
-        with col:
-            active = (scene["id"] == st.session_state.selected_scene["id"])
+                # --------------------------------------------
+                # Carte visuelle
+                # --------------------------------------------
+                if active:
+                    st.markdown(
+                        """
+                        <div style="
+                            border: 3px solid #111;
+                            border-radius: 12px;
+                            padding: 8px;
+                            margin-bottom: 8px;
+                            background-color: #f5f5f5;
+                        ">
+                        """,
+                        unsafe_allow_html=True
+                    )
+                else:
+                    st.markdown(
+                        """
+                        <div style="
+                            border: 1px solid #ccc;
+                            border-radius: 12px;
+                            padding: 8px;
+                            margin-bottom: 8px;
+                        ">
+                        """,
+                        unsafe_allow_html=True
+                    )
 
-            # --------------------------------------------
-            # Carte visuelle
-            # --------------------------------------------
-            if active:
-                st.markdown(
-                    """
-                    <div style="
-                        border: 3px solid #111;
-                        border-radius: 12px;
-                        padding: 8px;
-                        margin-bottom: 8px;
-                        background-color: #f5f5f5;
-                    ">
-                    """,
-                    unsafe_allow_html=True
-                )
-            else:
-                st.markdown(
-                    """
-                    <div style="
-                        border: 1px solid #ccc;
-                        border-radius: 12px;
-                        padding: 8px;
-                        margin-bottom: 8px;
-                    ">
-                    """,
-                    unsafe_allow_html=True
-                )
+                # --------------------------------------------
+                # Miniature
+                # --------------------------------------------
+                image_path = Path(scene["image"])
 
-            # --------------------------------------------
-            # Miniature
-            # --------------------------------------------
-            image_path = Path(scene["image"])
+                if image_path.exists():
+                    st.image(str(image_path), use_container_width=True)
+                else:
+                    st.warning("Miniature introuvable")
 
-            if image_path.exists():
-                st.image(str(image_path), use_container_width=True)
-            else:
-                st.warning("Miniature introuvable")
+                # --------------------------------------------
+                # Informations
+                # --------------------------------------------
+                if active:
+                    st.markdown(f"### 🎬 {scene['title']}")
+                else:
+                    st.markdown(f"### {scene['title']}")
 
-            # --------------------------------------------
-            # Informations
-            # --------------------------------------------
-            if active:
-                st.markdown(f"### 🎬 {scene['title']}")
-            else:
-                st.markdown(f"### {scene['title']}")
+                st.caption(f"📍 Position {actual_index + 1} / {total_scenes}")
+                st.caption(f"⏱ {scene['duration']} secondes")
+                st.caption(f"✏️ {scene['style']}")
 
-            st.caption(f"📍 Position {index + 1} / {total_scenes}")
-            st.caption(f"⏱ {scene['duration']} secondes")
-            st.caption(f"✏️ {scene['style']}")
-
-            # --------------------------------------------
-            # Sélection
-            # --------------------------------------------
-            if st.button(
-                "🎯 Sélectionner",
-                key=f"select_scene_{scene['id']}",
-                use_container_width=True
-            ):
-                st.session_state.selected_scene = scene
-                st.rerun()
-
-            # --------------------------------------------
-            # Réorganisation horizontale (J4.5)
-            # --------------------------------------------
-            col_left, col_right = st.columns(2)
-
-            with col_left:
+                # --------------------------------------------
+                # Sélection (désactivée en mode séquence ou pendant lecture)
+                # --------------------------------------------
                 if st.button(
-                    "⬅️",
-                    key=f"move_left_{scene['id']}",
-                    disabled=(index == 0),
-                    help="Déplacer la scène vers la gauche",
-                    use_container_width=True
+                    "🎯 Sélectionner",
+                    key=f"select_scene_{scene['id']}",
+                    use_container_width=True,
+                    disabled=(st.session_state.sequence_mode or st.session_state.is_playing)
                 ):
-                    scenes[index - 1], scenes[index] = scenes[index], scenes[index - 1]
+                    st.session_state.selected_scene = scene
                     st.rerun()
 
-            with col_right:
+                # --------------------------------------------
+                # Réorganisation (désactivée en mode séquence ou pendant lecture)
+                # --------------------------------------------
+                col_left, col_right = st.columns(2)
+
+                with col_left:
+                    if st.button(
+                        "⬅️",
+                        key=f"move_left_{scene['id']}",
+                        disabled=(actual_index == 0 or st.session_state.sequence_mode or st.session_state.is_playing),
+                        help="Déplacer la scène vers la gauche (précédente)",
+                        use_container_width=True
+                    ):
+                        scenes[actual_index - 1], scenes[actual_index] = scenes[actual_index], scenes[actual_index - 1]
+                        st.rerun()
+
+                with col_right:
+                    if st.button(
+                        "➡️",
+                        key=f"move_right_{scene['id']}",
+                        disabled=(actual_index == total_scenes - 1 or st.session_state.sequence_mode or st.session_state.is_playing),
+                        help="Déplacer la scène vers la droite (suivante)",
+                        use_container_width=True
+                    ):
+                        scenes[actual_index + 1], scenes[actual_index] = scenes[actual_index], scenes[actual_index + 1]
+                        st.rerun()
+
+                # --------------------------------------------
+                # Modification (désactivée en mode séquence ou pendant lecture)
+                # --------------------------------------------
                 if st.button(
-                    "➡️",
-                    key=f"move_right_{scene['id']}",
-                    disabled=(index == total_scenes - 1),
-                    help="Déplacer la scène vers la droite",
-                    use_container_width=True
+                    "✏️ Modifier",
+                    key=f"edit_scene_{scene['id']}",
+                    use_container_width=True,
+                    disabled=(st.session_state.sequence_mode or st.session_state.is_playing)
                 ):
-                    scenes[index + 1], scenes[index] = scenes[index], scenes[index + 1]
+                    st.session_state.editing_scene_id = scene["id"]
                     st.rerun()
 
-            # --------------------------------------------
-            # Modification (J4.4)
-            # --------------------------------------------
-            if st.button(
-                "✏️ Modifier",
-                key=f"edit_scene_{scene['id']}",
-                use_container_width=True
-            ):
-                st.session_state.editing_scene_id = scene["id"]
-                st.rerun()
+                # --------------------------------------------
+                # Suppression (désactivée en mode séquence ou pendant lecture)
+                # --------------------------------------------
+                delete_key = f"delete_confirm_{scene['id']}"
 
-            # --------------------------------------------
-            # Suppression avec double confirmation (J4.3)
-            # --------------------------------------------
-            delete_key = f"delete_confirm_{scene['id']}"
+                if delete_key not in st.session_state:
+                    st.session_state[delete_key] = False
 
-            if delete_key not in st.session_state:
-                st.session_state[delete_key] = False
-
-            if not st.session_state[delete_key]:
                 if st.button(
                     "⚠️ Supprimer",
                     key=f"delete_warn_{scene['id']}",
-                    use_container_width=True
+                    use_container_width=True,
+                    disabled=(st.session_state.sequence_mode or st.session_state.is_playing)
                 ):
-                    st.session_state[delete_key] = True
-                    st.rerun()
-            else:
-                col_del1, col_del2 = st.columns(2)
-
-                with col_del1:
-                    if st.button(
-                        "🗑 Confirmer",
-                        key=f"delete_confirm_btn_{scene['id']}",
-                        use_container_width=True
-                    ):
+                    if not st.session_state[delete_key]:
+                        st.session_state[delete_key] = True
+                        st.rerun()
+                    else:
                         if len(st.session_state.scenes) == 1:
                             st.error("Impossible de supprimer la dernière scène restante.")
                             st.session_state[delete_key] = False
@@ -444,16 +563,7 @@ if total_scenes > 0:
                             st.success(f"Scène '{scene['title']}' supprimée.")
                             st.rerun()
 
-                with col_del2:
-                    if st.button(
-                        "❌ Annuler",
-                        key=f"delete_cancel_{scene['id']}",
-                        use_container_width=True
-                    ):
-                        st.session_state[delete_key] = False
-                        st.rerun()
-
-            st.markdown("</div>", unsafe_allow_html=True)
+                st.markdown("</div>", unsafe_allow_html=True)
 else:
     st.warning(
         "Le storyboard est vide. Ajoutez une scène pour commencer."
@@ -466,5 +576,5 @@ else:
 
 st.divider()
 st.success(
-    "SKRIBO Studio — J4.5 : Réorganisation des scènes validée"
+    "SKRIBO Studio — J4.6 : Lecture séquentielle avec protection anti-double-clic"
 )
