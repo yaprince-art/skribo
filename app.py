@@ -160,7 +160,7 @@ with right:
                             st.session_state.is_playing = True
                             try:
                                 play_scene(
-                                    preview,
+                                    str(preview_path),
                                     duration=scene["duration"]
                                 )
                             except Exception as e:
@@ -204,7 +204,7 @@ with right:
                         st.session_state.is_playing = True
                         try:
                             play_scene(
-                                preview,
+                                str(preview_path),
                                 duration=scene["duration"]
                             )
                         except Exception as e:

@@ -1,4 +1,4 @@
-"""Rendu vidéo SKRIBO — transforme un storyboard en fichier MP4.
+"""Export MP4 d'un storyboard SKRIBO.
 
 Ce module ne dépend pas de Streamlit : il doit pouvoir tourner dans un
 worker FastAPI demain (voir docs/DECISIONS.md, décision 003 « architecture
@@ -20,15 +20,12 @@ from pathlib import Path
 
 from PIL import Image
 
-from core.hand import get_current_tip, overlay_hand
-from core.live_draw import draw_progress
-from core.sketch import convert_to_sketch
-from core.stroke_composer import extract_strokes
+from core.hand import get_current_tip, hand_size_for, overlay_hand
+from core.render import StrokePainter, frame_count, prepare_scene
 
 
 DEFAULT_FPS = 24
 DEFAULT_SIZE = (1280, 720)
-BACKGROUND = (255, 255, 255)
 DEFAULT_THICKNESS = 3
 
 
@@ -36,23 +33,12 @@ class ExportError(Exception):
     """Erreur lisible à afficher directement à l'utilisateur."""
 
 
-def fit_size(src_w, src_h, dst_w, dst_h):
-    """Calcule la taille dans laquelle l'image rentre sans déformation."""
-    scale = min(dst_w / src_w, dst_h / src_h)
-    return max(1, int(src_w * scale)), max(1, int(src_h * scale))
-
-
-def frame_count(scene, fps):
-    """Nombre d'images à produire pour une scène."""
-    return max(1, int(round(float(scene["duration"]) * fps)))
-
-
 def total_frames(scenes, fps):
-    return sum(frame_count(scene, fps) for scene in scenes)
+    return sum(frame_count(scene["duration"], fps) for scene in scenes)
 
 
-def _prepare_scene(scene, size):
-    """Charge une scène et prépare son croquis et ses traits."""
+def _prepare(scene, size):
+    """Prépare une scène, avec des messages d'erreur compréhensibles."""
     path = Path(scene["image"])
 
     if not path.exists():
@@ -61,19 +47,11 @@ def _prepare_scene(scene, size):
         )
 
     try:
-        with Image.open(path) as source:
-            source = source.convert("RGB")
+        sketch, strokes = prepare_scene(path, size)
     except Exception as exc:
         raise ExportError(
-            f"Impossible d'ouvrir l'image de la scène « {scene['title']} » : {exc}"
+            f"Impossible de préparer la scène « {scene['title']} » : {exc}"
         ) from exc
-
-    sketch = convert_to_sketch(source)
-
-    width, height = fit_size(sketch.width, sketch.height, *size)
-    sketch = sketch.resize((width, height), Image.LANCZOS)
-
-    strokes = extract_strokes(sketch)
 
     if not strokes:
         raise ExportError(
@@ -90,27 +68,30 @@ def _scene_frames(sketch, strokes, duration, fps, size, with_hand, thickness):
     offset_x = (canvas_w - sketch.width) // 2
     offset_y = (canvas_h - sketch.height) // 2
 
-    count = max(1, int(round(float(duration) * fps)))
+    painter = StrokePainter(
+        strokes,
+        sketch.width,
+        sketch.height,
+        thickness=thickness
+    )
+
+    hand_size = hand_size_for(sketch.width, sketch.height)
+    count = frame_count(duration, fps)
 
     for index in range(count):
         progress = (index + 1) / count
 
-        frame = draw_progress(
-            strokes,
-            sketch.width,
-            sketch.height,
-            progress,
-            thickness=thickness
-        ).convert("RGB")
+        frame = painter.image(progress).convert("RGB")
 
         if with_hand:
             frame = overlay_hand(
                 frame,
-                get_current_tip(strokes, progress)
+                get_current_tip(strokes, progress),
+                size=hand_size
             ).convert("RGB")
 
         if offset_x or offset_y:
-            canvas = Image.new("RGB", (canvas_w, canvas_h), BACKGROUND)
+            canvas = Image.new("RGB", (canvas_w, canvas_h), (255, 255, 255))
             canvas.paste(frame, (offset_x, offset_y))
             frame = canvas
 
@@ -169,7 +150,7 @@ def build_film(
                 f"Préparation de la scène {scene_index}/{len(scenes)} : {scene['title']}"
             )
 
-            sketch, strokes = _prepare_scene(scene, size)
+            sketch, strokes = _prepare(scene, size)
 
             for frame in _scene_frames(
                 sketch,
@@ -181,7 +162,9 @@ def build_film(
                 thickness
             ):
                 frame_file = working_dir / f"frame_{rendered:06d}.png"
-                frame.save(frame_file, format="PNG", optimize=False)
+                # compress_level=1 : ecriture ~40 % plus rapide que le
+                # niveau par defaut, sans impact visible (images temporaires).
+                frame.save(frame_file, format="PNG", optimize=False, compress_level=1)
                 frame_paths.append(str(frame_file))
 
                 rendered += 1

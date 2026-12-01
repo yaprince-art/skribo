@@ -1,48 +1,66 @@
+"""Lecture d'une scène dans le Director Preview.
+
+Les images ne sont plus recalculées à chaque frame : elles viennent du
+cache de `core/playback.py`. La durée de la scène est respectée même si
+l'affichage prend un peu de retard.
+"""
+
 import time
+from pathlib import Path
 
 import streamlit as st
 
 from core.hand import get_current_tip, overlay_hand
-from core.live_draw import draw_progress
-from core.stroke_composer import extract_strokes
-from image_processing import convert_to_sketch
+from core.playback import DEFAULT_FPS, get_frames
 
 
-# Ré-exporté pour compatibilité avec les anciens imports
+# Ré-exportés pour compatibilité avec les anciens imports
 # (`from core.director_preview import overlay_hand`).
 __all__ = ["play_scene", "get_current_tip", "overlay_hand"]
 
 
-def draw_frame(strokes, width, height, progress, hand=True):
-    """Construit une image de l'animation à un instant donné."""
-    frame = draw_progress(strokes, width, height, progress)
+def _resolve_path(image):
+    """Retrouve le chemin du fichier derrière une image PIL."""
+    if isinstance(image, (str, Path)):
+        return str(image)
 
-    if hand:
-        frame = overlay_hand(frame, get_current_tip(strokes, progress))
+    filename = getattr(image, "filename", None)
 
-    return frame
+    if filename:
+        return str(filename)
+
+    raise TypeError(
+        "play_scene attend un chemin d'image ou une image ouverte depuis un fichier."
+    )
 
 
-def play_scene(image, duration=3):
-    sketch = convert_to_sketch(image)
-    strokes = extract_strokes(sketch)
+def play_scene(image, duration=3, fps=DEFAULT_FPS, with_hand=True):
+    """Joue une scène image par image dans le navigateur."""
+    with st.spinner("Préparation de l'animation…"):
+        frames = get_frames(
+            _resolve_path(image),
+            duration,
+            fps=fps,
+            with_hand=with_hand
+        )
 
     frame_placeholder = st.empty()
     progress_bar = st.progress(0)
 
-    for p in range(101):
+    count = len(frames)
+    frame_duration = float(duration) / count
+    started = time.perf_counter()
 
-        progress = p / 100
+    for index, frame in enumerate(frames):
+        frame_placeholder.image(frame, width="stretch")
+        progress_bar.progress(int((index + 1) / count * 100))
 
-        frame = draw_frame(strokes, sketch.width, sketch.height, progress)
+        # On vise l'heure de fin de cette image : si l'affichage a pris du
+        # retard, on ne dort pas (et on ne cumule pas le retard).
+        target = started + (index + 1) * frame_duration
+        remaining = target - time.perf_counter()
 
-        frame_placeholder.image(
-            frame,
-            width="stretch"
-        )
-
-        progress_bar.progress(p)
-
-        time.sleep(duration / 100)
+        if remaining > 0:
+            time.sleep(remaining)
 
     return True

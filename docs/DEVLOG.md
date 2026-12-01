@@ -80,3 +80,38 @@ SKRIBO produit enfin une vidéo. Le film de démonstration (3 scènes, 7 s) s'ex
 ## Prochaine étape
 
 P2 — Fluidité : cache de frames et rendu incrémental pour la lecture temps réel.
+
+# DEVLOG — P2 : Fluide
+
+## Date
+
+1er décembre 2026
+
+## Le constat
+
+L'aperçu recalculait 101 images de 1536x2752 pixels pour chaque scène : 8,33 s de calcul pour une scène de 2 s, soit 4x trop lent. Chaque image reconstruisait en plus tous les tableaux numpy des 56 334 points.
+
+## Réalisé
+
+* core/render.py : peinture incrémentale (StrokePainter). Les traits déjà terminés sont conservés dans un canvas de base ; chaque image n'ajoute que les nouveaux segments. Les tableaux numpy ne sont plus reconstruits à chaque image.
+* core/playback.py : les images d'une scène sont calculées une fois, encodées en PNG et gardées en cache (empreinte = chemin + date + taille de l'image).
+* core/director_preview.py : lecture depuis le cache, spinner de préparation, et respect strict de la durée (le retard éventuel n'est jamais cumulé).
+* Résolution d'aperçu ramenée à 960 px max au lieu de la résolution source.
+* Main redimensionnée proportionnellement au cadre (elle paraissait énorme sur une petite image).
+* pages/02_Live_Draw.py : utilise le même moteur incrémental.
+* Export : écriture des images temporaires en PNG compress_level=1.
+
+## Mesures
+
+* Aperçu, 1re lecture d'une scène de 2 s : **8,33 s -> 1,36 s** (82 -> 28 ms par image).
+* Relecture de la même scène : **0,5 ms** (cache).
+* Mémoire du cache : 2,2 Mo pour 48 images.
+* Export du film de 3 scènes (7 s) : **20,83 s -> 15,65 s**.
+
+## Effet secondaire bénéfique
+
+L'ancien rendu faisait apparaître les traits entier d'un coup. Les traits se dessinent désormais progressivement, dans le même ordre que la pointe de la main : l'encre et le stylo sont enfin synchronisés.
+
+## Prochaine étape
+
+P3 — Persistance : sauvegarde/chargement du projet et upload d'images.

@@ -13,6 +13,17 @@ from PIL import Image
 
 HAND_PATH = Path("assets/images/hand.png")
 HAND_SIZE = 160
+HAND_RATIO = 0.22
+
+
+def hand_size_for(width, height):
+    """Taille de main cohérente avec la taille du cadre.
+
+    Une main de 160 px sur un cadre de 536 px de large paraît énorme :
+    la taille suit donc le plus petit côté.
+    """
+    return max(48, int(min(width, height) * HAND_RATIO))
+
 
 
 @lru_cache(maxsize=8)
