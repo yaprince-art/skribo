@@ -20,7 +20,7 @@ for col, scene in zip(cols, SCENES):
 
         label = "🎬 " + scene["title"] if active else "▫️ " + scene["title"]
 
-        if st.button(label, key=f"timeline_{scene['id']}", use_container_width=True):
+        if st.button(label, key=f"timeline_{scene['id']}", width="stretch"):
             st.session_state.selected_scene = scene
             st.rerun()
 

@@ -33,7 +33,7 @@ if uploaded:
     preview = visualize_strokes(sketch, strokes)
 
     st.subheader("Contours détectés")
-    st.image(preview, use_container_width=True)
+    st.image(preview, width="stretch")
 
     col1, col2 = st.columns(2)
     col1.metric("Contours", len(strokes))

@@ -1,10 +1,9 @@
-
 import cv2
 import numpy as np
 from PIL import Image
 
 
-def draw_progress(strokes, width, height, progress):
+def draw_progress(strokes, width, height, progress, thickness=2):
     """
     Dessine progressivement les contours.
 
@@ -35,7 +34,7 @@ def draw_progress(strokes, width, height, progress):
                 [pts.reshape(-1, 1, 2)],
                 False,
                 (0, 0, 0),
-                2
+                thickness
             )
 
         elif index == int(current):
@@ -51,7 +50,7 @@ def draw_progress(strokes, width, height, progress):
                 [partial.reshape(-1, 1, 2)],
                 False,
                 (0, 0, 0),
-                2
+                thickness
             )
 
     return Image.fromarray(canvas)

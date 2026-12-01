@@ -1,64 +1,24 @@
-
 import time
-from pathlib import Path
 
 import streamlit as st
-from PIL import Image
 
+from core.hand import get_current_tip, overlay_hand
 from core.live_draw import draw_progress
 from core.stroke_composer import extract_strokes
 from image_processing import convert_to_sketch
 
 
-HAND_PATH = Path("assets/images/hand.png")
+# Ré-exporté pour compatibilité avec les anciens imports
+# (`from core.director_preview import overlay_hand`).
+__all__ = ["play_scene", "get_current_tip", "overlay_hand"]
 
 
-def get_current_tip(strokes, progress):
-    """
-    Retourne la position actuelle de la pointe du marqueur
-    en parcourant progressivement tous les points des contours.
-    """
-    total_points = sum(len(s["points"]) for s in strokes)
+def draw_frame(strokes, width, height, progress, hand=True):
+    """Construit une image de l'animation à un instant donné."""
+    frame = draw_progress(strokes, width, height, progress)
 
-    if total_points == 0:
-        return (0, 0)
-
-    target = int(progress * (total_points - 1))
-
-    count = 0
-
-    for stroke in strokes:
-        pts = stroke["points"]
-
-        if count + len(pts) > target:
-            return tuple(map(int, pts[target - count]))
-
-        count += len(pts)
-
-    last = strokes[-1]["points"][-1]
-    return tuple(map(int, last))
-
-
-def overlay_hand(frame, position):
-    """
-    Colle la main sur l'image en gardant la transparence.
-    """
-    if not HAND_PATH.exists():
-        return frame
-
-    hand = Image.open(HAND_PATH).convert("RGBA")
-    hand = hand.resize((160, 160))
-
-    frame = frame.convert("RGBA")
-
-    x, y = position
-
-    offset = (
-        int(x - hand.width * 0.18),
-        int(y - hand.height * 0.12)
-    )
-
-    frame.alpha_composite(hand, dest=offset)
+    if hand:
+        frame = overlay_hand(frame, get_current_tip(strokes, progress))
 
     return frame
 
@@ -74,20 +34,11 @@ def play_scene(image, duration=3):
 
         progress = p / 100
 
-        frame = draw_progress(
-            strokes,
-            sketch.width,
-            sketch.height,
-            progress
-        )
-
-        tip = get_current_tip(strokes, progress)
-
-        frame = overlay_hand(frame, tip)
+        frame = draw_frame(strokes, sketch.width, sketch.height, progress)
 
         frame_placeholder.image(
             frame,
-            use_container_width=True
+            width="stretch"
         )
 
         progress_bar.progress(p)

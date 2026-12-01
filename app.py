@@ -6,6 +6,7 @@ import streamlit as st
 
 from core.director_preview import play_scene
 from core.scenes import SCENES as DEFAULT_SCENES
+from video_builder import ExportError, build_film, safe_film_name
 
 
 # ============================================================
@@ -41,6 +42,10 @@ if "sequence_mode" not in st.session_state:
 
 if "current_sequence_index" not in st.session_state:
     st.session_state.current_sequence_index = 0
+
+# P1 : résultat du dernier export MP4
+if "export_result" not in st.session_state:
+    st.session_state.export_result = None
 
 
 logo = Path("assets/images/logo.png")
@@ -124,7 +129,7 @@ with right:
             st.image(
                 preview,
                 caption=f"Projet : {scene['title']}",
-                use_container_width=True
+                width="stretch"
             )
 
             # --------------------------------------------
@@ -134,13 +139,11 @@ with right:
             if st.session_state.is_playing:
                 # Pendant la lecture : message clair + spinner
                 st.warning("🎬 Lecture en cours... Veuillez patienter.")
-                st.spinner("Animation en cours")
-                
                 # Bouton d'arrêt visible mais informatif
                 st.button(
                     "⏹ Arrêter (après cette scène)",
                     disabled=True,
-                    use_container_width=True,
+                    width="stretch",
                     help="L'arrêt s'effectuera automatiquement à la fin de cette scène"
                 )
             else:
@@ -151,7 +154,7 @@ with right:
                     with col_play:
                         if st.button(
                             f"▶ Lire : {scene['title']}",
-                            use_container_width=True,
+                            width="stretch",
                             key="btn_play_scene"
                         ):
                             st.session_state.is_playing = True
@@ -172,14 +175,14 @@ with right:
                         if is_last_scene:
                             if st.button(
                                 "🔄 Recommencer",
-                                use_container_width=True
+                                width="stretch"
                             ):
                                 st.session_state.current_sequence_index = 0
                                 st.rerun()
                         else:
                             if st.button(
                                 "▶ Scène suivante",
-                                use_container_width=True
+                                width="stretch"
                             ):
                                 st.session_state.current_sequence_index += 1
                                 st.rerun()
@@ -187,7 +190,7 @@ with right:
                     with col_stop:
                         if st.button(
                             "⏹ Quitter le mode séquence",
-                            use_container_width=True
+                            width="stretch"
                         ):
                             st.session_state.sequence_mode = False
                             st.session_state.current_sequence_index = 0
@@ -195,7 +198,7 @@ with right:
                 else:
                     if st.button(
                         f"▶ Lire : {scene['title']}",
-                        use_container_width=True,
+                        width="stretch",
                         key="btn_play_scene"
                     ):
                         st.session_state.is_playing = True
@@ -238,13 +241,122 @@ st.caption(
 if len(st.session_state.scenes) > 0 and not st.session_state.sequence_mode:
     if st.button(
         "🎬 Lire tout le film",
-        use_container_width=True,
+        width="stretch",
         type="primary",
         disabled=st.session_state.is_playing
     ):
         st.session_state.sequence_mode = True
         st.session_state.current_sequence_index = 0
         st.rerun()
+
+
+# ============================================================
+# EXPORT MP4 (P1)
+# ============================================================
+
+st.divider()
+st.subheader("🎥 Exporter le film")
+st.caption(
+    "Rendu de toutes les scènes dans un seul fichier MP4 (H.264), "
+    "main animée incluse, écrit dans le dossier output/."
+)
+
+col_x1, col_x2, col_x3 = st.columns([2, 1, 1])
+
+with col_x1:
+    export_name = st.text_input(
+        "Nom du film",
+        value="skribo_film",
+        disabled=st.session_state.is_playing,
+        help="Le fichier sera enregistré sous output/<nom>.mp4"
+    )
+
+with col_x2:
+    export_fps = st.selectbox(
+        "Images / seconde",
+        [24, 30],
+        index=0,
+        disabled=st.session_state.is_playing
+    )
+
+with col_x3:
+    export_hand = st.checkbox(
+        "Main animée",
+        value=True,
+        disabled=st.session_state.is_playing
+    )
+
+launch_export = st.button(
+    "🎬 Générer le MP4",
+    type="primary",
+    width="stretch",
+    disabled=(
+        st.session_state.is_playing
+        or len(st.session_state.scenes) == 0
+    )
+)
+
+if launch_export:
+    film_name = safe_film_name(export_name)
+    target = Path("output") / f"{film_name}.mp4"
+
+    status = st.empty()
+    bar = st.progress(0)
+
+    def _on_progress(fraction, message):
+        bar.progress(int(fraction * 100))
+        status.write(message)
+
+    try:
+        infos = build_film(
+            st.session_state.scenes,
+            target,
+            fps=export_fps,
+            with_hand=export_hand,
+            progress=_on_progress
+        )
+    except ExportError as exc:
+        st.session_state.export_result = None
+        bar.empty()
+        status.empty()
+        st.error(f"Export impossible : {exc}")
+    except Exception as exc:
+        st.session_state.export_result = None
+        bar.empty()
+        status.empty()
+        st.error(f"Erreur inattendue pendant l'export : {exc}")
+    else:
+        bar.progress(100)
+        status.empty()
+        st.session_state.export_result = infos
+        st.success(
+            f"Film généré en {infos['elapsed']} s : "
+            f"{infos['name']} ({infos['frames']} images, {infos['duration']} s)."
+        )
+
+
+result = st.session_state.export_result
+
+if result and Path(result["path"]).exists():
+    st.video(result["path"])
+
+    with open(result["path"], "rb") as video_file:
+        video_bytes = video_file.read()
+
+    st.download_button(
+        "⬇️ Télécharger le MP4",
+        data=video_bytes,
+        file_name=result["name"],
+        mime="video/mp4",
+        width="stretch"
+    )
+
+    st.caption(
+        f"📁 {result['path']} — {result['scenes']} scènes · "
+        f"{result['frames']} images · {result['fps']} i/s · "
+        f"{result['size'][0]}×{result['size'][1]} · "
+        f"{result['bytes'] / (1024 * 1024):.1f} Mo"
+    )
 
 
 # ============================================================
@@ -298,14 +410,14 @@ with st.expander("✏️ Modifier une scène", expanded=is_editing):
                 with col_submit:
                     save_edits = st.form_submit_button(
                         "💾 Enregistrer les modifications",
-                        use_container_width=True,
+                        width="stretch",
                         disabled=st.session_state.is_playing
                     )
 
                 with col_cancel:
                     cancel_edits = st.form_submit_button(
                         "❌ Annuler",
-                        use_container_width=True,
+                        width="stretch",
                         disabled=st.session_state.is_playing
                     )
 
@@ -331,7 +443,7 @@ with st.expander("✏️ Modifier une scène", expanded=is_editing):
                     st.rerun()
         else:
             st.warning("La scène à modifier n'a pas été trouvée.")
-            if st.button("Fermer", use_container_width=True):
+            if st.button("Fermer", width="stretch"):
                 st.session_state.editing_scene_id = None
                 st.rerun()
     else:
@@ -458,7 +570,7 @@ if total_scenes > 0:
                 image_path = Path(scene["image"])
 
                 if image_path.exists():
-                    st.image(str(image_path), use_container_width=True)
+                    st.image(str(image_path), width="stretch")
                 else:
                     st.warning("Miniature introuvable")
 
@@ -480,7 +592,7 @@ if total_scenes > 0:
                 if st.button(
                     "🎯 Sélectionner",
                     key=f"select_scene_{scene['id']}",
-                    use_container_width=True,
+                    width="stretch",
                     disabled=(st.session_state.sequence_mode or st.session_state.is_playing)
                 ):
                     st.session_state.selected_scene = scene
@@ -497,7 +609,7 @@ if total_scenes > 0:
                         key=f"move_left_{scene['id']}",
                         disabled=(actual_index == 0 or st.session_state.sequence_mode or st.session_state.is_playing),
                         help="Déplacer la scène vers la gauche (précédente)",
-                        use_container_width=True
+                        width="stretch"
                     ):
                         scenes[actual_index - 1], scenes[actual_index] = scenes[actual_index], scenes[actual_index - 1]
                         st.rerun()
@@ -508,7 +620,7 @@ if total_scenes > 0:
                         key=f"move_right_{scene['id']}",
                         disabled=(actual_index == total_scenes - 1 or st.session_state.sequence_mode or st.session_state.is_playing),
                         help="Déplacer la scène vers la droite (suivante)",
-                        use_container_width=True
+                        width="stretch"
                     ):
                         scenes[actual_index + 1], scenes[actual_index] = scenes[actual_index], scenes[actual_index + 1]
                         st.rerun()
@@ -519,7 +631,7 @@ if total_scenes > 0:
                 if st.button(
                     "✏️ Modifier",
                     key=f"edit_scene_{scene['id']}",
-                    use_container_width=True,
+                    width="stretch",
                     disabled=(st.session_state.sequence_mode or st.session_state.is_playing)
                 ):
                     st.session_state.editing_scene_id = scene["id"]
@@ -536,7 +648,7 @@ if total_scenes > 0:
                 if st.button(
                     "⚠️ Supprimer",
                     key=f"delete_warn_{scene['id']}",
-                    use_container_width=True,
+                    width="stretch",
                     disabled=(st.session_state.sequence_mode or st.session_state.is_playing)
                 ):
                     if not st.session_state[delete_key]:
@@ -576,5 +688,5 @@ else:
 
 st.divider()
 st.success(
-    "SKRIBO Studio — J4.6 : Lecture séquentielle avec protection anti-double-clic"
+    "SKRIBO Studio — P1 : thème SKRIBO appliqué et export MP4 opérationnel"
 )

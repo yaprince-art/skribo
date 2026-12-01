@@ -39,7 +39,7 @@ if uploaded:
         progress / 100
     )
 
-    st.image(manual, use_container_width=True)
+    st.image(manual, width="stretch")
 
     st.divider()
 
@@ -60,7 +60,7 @@ if uploaded:
                 p / 100
             )
 
-            image_placeholder.image(frame, use_container_width=True)
+            image_placeholder.image(frame, width="stretch")
             progress_bar.progress(p)
             status.write(f"Dessin : {p}%")
 

@@ -6,7 +6,7 @@
 * Python (moteur)
 * OpenCV (croquis)
 * Pillow (images)
-* FFmpeg (rendu futur)
+* MoviePy + FFmpeg (export MP4)
 
 ## Architecture cible
 
