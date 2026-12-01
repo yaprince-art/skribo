@@ -1,0 +1,327 @@
+"""Stockage des projets SKRIBO : sauvegarde, chargement, images importées.
+
+Un projet est un fichier JSON lisible dans `projects/`. Les images
+importées sont copiées dans `assets/uploads/` et dédoublonnées par
+empreinte : importer deux fois la même image ne crée pas deux fichiers.
+
+Ce module ne dépend pas de Streamlit : il servira aussi au futur backend.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import re
+import unicodedata
+from datetime import datetime
+from pathlib import Path
+
+from core.scenes import STYLES
+
+
+PROJECTS_DIR = Path("projects")
+IMAGES_DIR = Path("assets/images")
+UPLOADS_DIR = Path("assets/uploads")
+CURRENT_MARKER = ".current"
+
+SCHEMA_VERSION = 1
+IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
+DEFAULT_DURATION = 2.0
+MIN_DURATION = 0.5
+MAX_DURATION = 600.0
+
+
+class ProjectError(Exception):
+    """Erreur de projet lisible par l'utilisateur."""
+
+
+# ------------------------------------------------------------------
+# Utilitaires
+# ------------------------------------------------------------------
+
+def now():
+    return datetime.now().isoformat(timespec="seconds")
+
+
+def slugify(name):
+    """« Mon Film d'été » -> « mon-film-d-ete »."""
+    normalized = unicodedata.normalize("NFKD", str(name or ""))
+    ascii_name = normalized.encode("ascii", "ignore").decode("ascii")
+    slug = re.sub(r"[^a-zA-Z0-9]+", "-", ascii_name).strip("-").lower()
+    return slug or "projet"
+
+
+def project_path(slug):
+    return PROJECTS_DIR / f"{slug}.json"
+
+
+def marker_path():
+    return PROJECTS_DIR / CURRENT_MARKER
+
+
+def _ensure_dir(path):
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+# ------------------------------------------------------------------
+# Validation d'une scène
+# ------------------------------------------------------------------
+
+def normalize_scene(scene, scene_id=None):
+    """Rend une scène sûre : types corrects, valeurs dans les bornes."""
+    if not isinstance(scene, dict):
+        raise ProjectError("Une scène doit être un dictionnaire.")
+
+    title = str(scene.get("title") or "Scène").strip() or "Scène"
+
+    try:
+        duration = float(scene.get("duration", DEFAULT_DURATION))
+    except (TypeError, ValueError):
+        duration = DEFAULT_DURATION
+
+    duration = min(max(duration, MIN_DURATION), MAX_DURATION)
+
+    style = scene.get("style")
+    if style not in STYLES:
+        style = STYLES[0]
+
+    try:
+        number = int(scene.get("id", scene_id or 1))
+    except (TypeError, ValueError):
+        number = int(scene_id or 1)
+
+    return {
+        "id": number,
+        "title": title,
+        "duration": round(duration, 2),
+        "style": style,
+        "image": str(scene.get("image") or "").strip(),
+    }
+
+
+def normalize_scenes(scenes):
+    """Valide une liste de scènes et garantit des identifiants uniques."""
+    if not isinstance(scenes, (list, tuple)):
+        raise ProjectError("La liste des scènes est invalide.")
+
+    normalized = []
+    used = set()
+
+    for index, scene in enumerate(scenes, start=1):
+        item = normalize_scene(scene, scene_id=index)
+
+        while item["id"] in used:
+            item["id"] += 1
+
+        used.add(item["id"])
+        normalized.append(item)
+
+    return normalized
+
+
+# ------------------------------------------------------------------
+# Projets
+# ------------------------------------------------------------------
+
+def list_projects():
+    """Projets enregistrés, du plus récent au plus ancien."""
+    if not PROJECTS_DIR.exists():
+        return []
+
+    projects = []
+
+    for path in PROJECTS_DIR.glob("*.json"):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            continue
+
+        projects.append({
+            "slug": data.get("slug") or path.stem,
+            "name": data.get("name") or path.stem,
+            "scenes": len(data.get("scenes") or []),
+            "updated_at": data.get("updated_at") or "",
+            "path": str(path),
+        })
+
+    projects.sort(key=lambda item: item["updated_at"], reverse=True)
+    return projects
+
+
+def save_project(name, scenes, slug=None):
+    """Écrit le projet sur disque (écriture atomique)."""
+    scenes = normalize_scenes(scenes)
+
+    if not scenes:
+        raise ProjectError("Impossible d'enregistrer un projet sans scène.")
+
+    name = str(name or "").strip() or "Mon film"
+    slug = slug or slugify(name)
+    _ensure_dir(PROJECTS_DIR)
+
+    data = {
+        "version": SCHEMA_VERSION,
+        "name": name,
+        "slug": slug,
+        "updated_at": now(),
+        "scenes": scenes,
+    }
+
+    destination = project_path(slug)
+    temporary = destination.with_suffix(".json.tmp")
+
+    try:
+        temporary.write_text(
+            json.dumps(data, ensure_ascii=False, indent=2),
+            encoding="utf-8"
+        )
+        os.replace(temporary, destination)
+    except OSError as exc:
+        temporary.unlink(missing_ok=True)
+        raise ProjectError(f"Impossible d'écrire le projet : {exc}") from exc
+
+    set_current_project(slug)
+
+    return {
+        "slug": slug,
+        "name": name,
+        "updated_at": data["updated_at"],
+        "scenes": len(scenes),
+        "path": str(destination),
+    }
+
+
+def load_project(slug):
+    """Charge un projet par son identifiant."""
+    path = project_path(slug)
+
+    if not path.exists():
+        raise ProjectError(f"Projet introuvable : {path}")
+
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ProjectError(f"Projet illisible ({path.name}) : {exc}") from exc
+    except OSError as exc:
+        raise ProjectError(f"Impossible de lire {path.name} : {exc}") from exc
+
+    scenes = normalize_scenes(data.get("scenes") or [])
+
+    if not scenes:
+        raise ProjectError(
+            f"Le projet « {data.get('name', slug)} » ne contient aucune scène."
+        )
+
+    return {
+        "slug": data.get("slug") or slug,
+        "name": data.get("name") or slug,
+        "updated_at": data.get("updated_at") or "",
+        "scenes": scenes,
+    }
+
+
+def delete_project(slug):
+    """Supprime un projet. Retourne True si un fichier a été supprimé."""
+    path = project_path(slug)
+
+    if not path.exists():
+        return False
+
+    path.unlink()
+
+    if get_current_project() == slug:
+        marker_path().unlink(missing_ok=True)
+
+    return True
+
+
+def get_current_project():
+    """Identifiant du dernier projet ouvert, s'il existe encore."""
+    path = marker_path()
+
+    if not path.exists():
+        return None
+
+    try:
+        slug = path.read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+
+    return slug if slug and project_path(slug).exists() else None
+
+
+def set_current_project(slug):
+    _ensure_dir(PROJECTS_DIR)
+
+    try:
+        marker_path().write_text(slug, encoding="utf-8")
+    except OSError:
+        # Le marqueur est un confort, pas une donnée critique.
+        pass
+
+
+def load_last_project():
+    """Recharge le dernier projet ouvert, sinon le plus récent."""
+    slug = get_current_project()
+
+    if slug:
+        try:
+            return load_project(slug)
+        except ProjectError:
+            pass
+
+    for project in list_projects():
+        try:
+            return load_project(project["slug"])
+        except ProjectError:
+            continue
+
+    return None
+
+
+# ------------------------------------------------------------------
+# Images
+# ------------------------------------------------------------------
+
+def available_images():
+    """Images utilisables dans une scène (assets/images + imports)."""
+    images = []
+
+    for folder in (IMAGES_DIR, UPLOADS_DIR):
+        if not folder.exists():
+            continue
+
+        for path in sorted(folder.iterdir()):
+            if path.is_file() and path.suffix.lower() in IMAGE_EXTENSIONS:
+                images.append(path.as_posix())
+
+    return images
+
+
+def store_upload(data, filename):
+    """Enregistre une image importée et retourne son chemin relatif."""
+    if not data:
+        raise ProjectError("Le fichier envoyé est vide.")
+
+    suffix = Path(str(filename or "")).suffix.lower()
+
+    if suffix not in IMAGE_EXTENSIONS:
+        raise ProjectError(
+            f"Format d'image non pris en charge : {suffix or 'inconnu'}. "
+            f"Formats acceptés : {', '.join(IMAGE_EXTENSIONS)}."
+        )
+
+    digest = hashlib.sha1(data).hexdigest()[:12]
+    _ensure_dir(UPLOADS_DIR)
+
+    destination = UPLOADS_DIR / f"{digest}{suffix}"
+
+    if not destination.exists():
+        try:
+            destination.write_bytes(data)
+        except OSError as exc:
+            raise ProjectError(f"Impossible d'enregistrer l'image : {exc}") from exc
+
+    return destination.as_posix()

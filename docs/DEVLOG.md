@@ -115,3 +115,36 @@ L'ancien rendu faisait apparaître les traits entier d'un coup. Les traits se de
 ## Prochaine étape
 
 P3 — Persistance : sauvegarde/chargement du projet et upload d'images.
+
+# DEVLOG — P3 : Persistant
+
+## Date
+
+1er décembre 2026
+
+## Le constat
+
+Le projet vivait uniquement en mémoire : un refresh du navigateur effaçait tout. Et pour choisir une image, il fallait saisir à la main un chemin disque.
+
+## Réalisé
+
+* core/project_store.py : projets enregistrés en JSON dans projects/, écriture atomique (fichier temporaire puis remplacement), validation des scènes (identifiants uniques, durées bornées, styles connus).
+* Rechargement automatique du dernier projet ouvert au démarrage.
+* Barre latérale « Projet » : enregistrer, enregistrer sous, ouvrir, supprimer (double confirmation), nouveau projet.
+* Sauvegarde automatique à chaque modification : ajout, édition, suppression, réorganisation.
+* Import d'images : copie dans ssets/uploads/, dédoublonnage par empreinte SHA-1, sélecteur d'image dans les formulaires (fini la saisie de chemin).
+* Création d'une scène en un clic depuis une image importée.
+* Bug corrigé : la suppression d'un projet levait StreamlitWidgetAlreadyInstantiatedError (clé de widget modifiée après instanciation). Remplacée par une confirmation en deux clics sur un état hors widget.
+
+## Vérifications
+
+* Ajout d'une scène -> projects/mon-film.json mis à jour.
+* Nouvelle session -> 4 scènes rechargées, la scène ajoutée est présente.
+* Réorganisation, édition, suppression -> le JSON suit.
+* « Enregistrer sous » crée un second projet ; la session suivante rouvre le bon.
+* Import d'une même image deux fois -> un seul fichier.
+* Export MP4 toujours fonctionnel après modifications.
+
+## Prochaine étape
+
+P4 — Fini : transitions, titres, vitesse, voix off et dette technique.

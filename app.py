@@ -5,7 +5,19 @@ from PIL import Image
 import streamlit as st
 
 from core.director_preview import play_scene
+from core.project_store import (
+    ProjectError,
+    available_images,
+    delete_project,
+    list_projects,
+    load_last_project,
+    load_project,
+    save_project,
+    slugify,
+    store_upload,
+)
 from core.scenes import SCENES as DEFAULT_SCENES
+from core.scenes import STYLES
 from video_builder import ExportError, build_film, safe_film_name
 
 
@@ -25,10 +37,36 @@ st.set_page_config(
 # ============================================================
 
 if "scenes" not in st.session_state:
-    st.session_state.scenes = copy.deepcopy(DEFAULT_SCENES)
+    # P3 : on repart du dernier projet enregistré, sinon du storyboard par défaut.
+    loaded_project = None
 
-if "selected_scene" not in st.session_state:
+    try:
+        loaded_project = load_last_project()
+    except Exception:
+        loaded_project = None
+
+    if loaded_project:
+        st.session_state.scenes = loaded_project["scenes"]
+        st.session_state.project_name = loaded_project["name"]
+        st.session_state.project_slug = loaded_project["slug"]
+        st.session_state.project_saved_at = loaded_project["updated_at"]
+        st.session_state.project_notice = f"Projet « {loaded_project['name']} » rechargé."
+    else:
+        st.session_state.scenes = copy.deepcopy(DEFAULT_SCENES)
+        st.session_state.project_name = "Mon film"
+        st.session_state.project_slug = None
+        st.session_state.project_saved_at = None
+        st.session_state.project_notice = None
+
+if (
+    "selected_scene" not in st.session_state
+    or st.session_state.selected_scene.get("id")
+    not in {scene["id"] for scene in st.session_state.scenes}
+):
     st.session_state.selected_scene = st.session_state.scenes[0]
+
+if "project_error" not in st.session_state:
+    st.session_state.project_error = None
 
 if "is_playing" not in st.session_state:
     st.session_state.is_playing = False
@@ -46,6 +84,217 @@ if "current_sequence_index" not in st.session_state:
 # P1 : résultat du dernier export MP4
 if "export_result" not in st.session_state:
     st.session_state.export_result = None
+
+
+# ============================================================
+# PROJET — SAUVEGARDE ET CHARGEMENT (P3)
+# ============================================================
+
+def persist():
+    """Enregistre le projet courant. Retourne True si tout va bien."""
+    try:
+        infos = save_project(
+            st.session_state.project_name,
+            st.session_state.scenes,
+            slug=st.session_state.project_slug
+        )
+    except ProjectError as exc:
+        st.session_state.project_error = str(exc)
+        return False
+
+    st.session_state.project_slug = infos["slug"]
+    st.session_state.project_saved_at = infos["updated_at"]
+    st.session_state.project_error = None
+    return True
+
+
+def open_project(slug):
+    """Charge un projet et réinitialise l'interface."""
+    project = load_project(slug)
+
+    st.session_state.scenes = project["scenes"]
+    st.session_state.project_name = project["name"]
+    st.session_state.project_slug = project["slug"]
+    st.session_state.project_saved_at = project["updated_at"]
+    st.session_state.selected_scene = project["scenes"][0]
+    st.session_state.editing_scene_id = None
+    st.session_state.export_result = None
+    st.session_state.sequence_mode = False
+    st.session_state.current_sequence_index = 0
+    st.session_state.project_notice = f"Projet « {project['name']} » ouvert."
+
+
+def add_scene(title, duration, style, image):
+    """Ajoute une scène au storyboard et sauvegarde."""
+    scenes = st.session_state.scenes
+
+    new_id = max((scene["id"] for scene in scenes), default=0) + 1
+
+    scene = {
+        "id": new_id,
+        "title": title,
+        "duration": float(duration),
+        "style": style,
+        "image": image
+    }
+
+    scenes.append(scene)
+    st.session_state.selected_scene = scene
+    persist()
+
+    return scene
+
+
+def image_choices(current=""):
+    """Images proposées dans les formulaires."""
+    options = available_images()
+
+    if current and current not in options:
+        options = [current] + options
+
+    return options or [""]
+
+
+def image_selector(label, current="", disabled=False, key=None):
+    """Liste déroulante des images disponibles."""
+    options = image_choices(current)
+    index = options.index(current) if current in options else 0
+
+    return st.selectbox(
+        label,
+        options,
+        index=index,
+        disabled=disabled,
+        key=key
+    )
+
+
+with st.sidebar:
+
+    st.header("💾 Projet")
+
+    st.markdown(f"**{st.session_state.project_name}**")
+    st.caption(
+        f"{len(st.session_state.scenes)} scènes · "
+        + (
+            f"sauvegardé le {st.session_state.project_saved_at.replace('T', ' à ')}"
+            if st.session_state.project_saved_at
+            else "pas encore sauvegardé"
+        )
+    )
+
+    if st.session_state.project_notice:
+        st.info(st.session_state.project_notice)
+        st.session_state.project_notice = None
+
+    if st.session_state.project_error:
+        st.error(st.session_state.project_error)
+        st.session_state.project_error = None
+
+    if st.button("💾 Enregistrer maintenant", width="stretch"):
+        if persist():
+            st.success("Projet enregistré.")
+            st.rerun()
+
+    with st.form("save_as_form"):
+        st.caption("Enregistrer sous un autre nom")
+        save_as_name = st.text_input("Nom du projet", value=st.session_state.project_name)
+
+        if st.form_submit_button("📝 Enregistrer sous ce nom", width="stretch"):
+            new_name = save_as_name.strip() or "Mon film"
+
+            try:
+                infos = save_project(new_name, st.session_state.scenes)
+            except ProjectError as exc:
+                st.error(str(exc))
+            else:
+                st.session_state.project_name = infos["name"]
+                st.session_state.project_slug = infos["slug"]
+                st.session_state.project_saved_at = infos["updated_at"]
+                st.session_state.project_notice = f"Projet enregistré sous « {infos['name']} »."
+                st.rerun()
+
+    st.divider()
+
+    projects = list_projects()
+
+    if projects:
+        st.subheader("📂 Ouvrir un projet")
+
+        labels = {
+            f"{p['name']} — {p['scenes']} sc. — {p['updated_at'][:16].replace('T', ' ')}": p["slug"]
+            for p in projects
+        }
+
+        choice = st.selectbox("Projets enregistrés", list(labels), key="open_project_choice")
+
+        if st.button("📂 Ouvrir", width="stretch"):
+            try:
+                open_project(labels[choice])
+            except ProjectError as exc:
+                st.error(str(exc))
+            else:
+                st.rerun()
+
+        # Suppression en deux temps : un état simple, hors widget, pour
+        # éviter StreamlitWidgetAlreadyInstantiatedError.
+        pending = st.session_state.get("delete_project_pending")
+
+        if pending and pending != labels[choice]:
+            pending = None
+
+        delete_label = (
+            "🗑 Confirmer la suppression"
+            if pending == labels[choice]
+            else "🗑 Supprimer ce projet"
+        )
+
+        if st.button(delete_label, width="stretch"):
+            if pending == labels[choice]:
+                try:
+                    delete_project(labels[choice])
+                except (ProjectError, OSError) as exc:
+                    st.error(str(exc))
+                else:
+                    st.session_state.delete_project_pending = None
+                    st.session_state.pop("open_project_choice", None)
+
+                    if st.session_state.project_slug == labels[choice]:
+                        st.session_state.project_slug = None
+                        st.session_state.project_saved_at = None
+
+                    st.session_state.project_notice = (
+                        f"Projet « {choice.split(' — ')[0]} » supprimé."
+                    )
+                    st.rerun()
+            else:
+                st.session_state.delete_project_pending = labels[choice]
+                st.rerun()
+
+    st.divider()
+
+    if st.button("🆕 Nouveau projet", width="stretch"):
+        existing = {p["slug"] for p in projects}
+        name = "Mon film"
+        counter = 2
+
+        while slugify(name) in existing:
+            name = f"Mon film {counter}"
+            counter += 1
+
+        st.session_state.scenes = copy.deepcopy(DEFAULT_SCENES)
+        st.session_state.project_name = name
+        st.session_state.project_slug = None
+        st.session_state.project_saved_at = None
+        st.session_state.selected_scene = st.session_state.scenes[0]
+        st.session_state.editing_scene_id = None
+        st.session_state.export_result = None
+        st.session_state.sequence_mode = False
+        st.session_state.current_sequence_index = 0
+        st.session_state.project_notice = (
+            "Nouveau projet : les modifications seront enregistrées automatiquement."
+        )
+        st.rerun()
 
 
 logo = Path("assets/images/logo.png")
@@ -135,7 +384,7 @@ with right:
             # --------------------------------------------
             # GESTION DE LA LECTURE AVEC PROTECTION
             # --------------------------------------------
-            
+
             if st.session_state.is_playing:
                 # Pendant la lecture : message clair + spinner
                 st.warning("🎬 Lecture en cours... Veuillez patienter.")
@@ -150,7 +399,7 @@ with right:
                 # Hors lecture : boutons de contrôle normaux
                 if st.session_state.sequence_mode:
                     col_play, col_next, col_stop = st.columns(3)
-                    
+
                     with col_play:
                         if st.button(
                             f"▶ Lire : {scene['title']}",
@@ -168,10 +417,10 @@ with right:
                             finally:
                                 st.session_state.is_playing = False
                                 st.rerun()
-                    
+
                     with col_next:
                         is_last_scene = (st.session_state.current_sequence_index == len(st.session_state.scenes) - 1)
-                        
+
                         if is_last_scene:
                             if st.button(
                                 "🔄 Recommencer",
@@ -186,7 +435,7 @@ with right:
                             ):
                                 st.session_state.current_sequence_index += 1
                                 st.rerun()
-                    
+
                     with col_stop:
                         if st.button(
                             "⏹ Quitter le mode séquence",
@@ -395,13 +644,13 @@ with st.expander("✏️ Modifier une scène", expanded=is_editing):
                 with col_e2:
                     edit_style = st.selectbox(
                         "Style",
-                        ["Whiteboard", "Whiteboard Couleur", "Story", "Mixte"],
-                        index=["Whiteboard", "Whiteboard Couleur", "Story", "Mixte"].index(scene_to_edit["style"]),
+                        list(STYLES),
+                        index=list(STYLES).index(scene_to_edit["style"]),
                         disabled=st.session_state.is_playing
                     )
-                    edit_image = st.text_input(
-                        "Chemin de l'image",
-                        value=scene_to_edit["image"],
+                    edit_image = image_selector(
+                        "Image de la scène",
+                        current=scene_to_edit["image"],
                         disabled=st.session_state.is_playing
                     )
 
@@ -424,6 +673,8 @@ with st.expander("✏️ Modifier une scène", expanded=is_editing):
                 if save_edits:
                     if not edit_title.strip():
                         st.error("Le titre de la scène ne peut pas être vide.")
+                    elif not edit_image:
+                        st.error("Choisissez une image pour la scène.")
                     else:
                         scene_to_edit["title"] = edit_title.strip()
                         scene_to_edit["duration"] = float(edit_duration)
@@ -434,6 +685,7 @@ with st.expander("✏️ Modifier une scène", expanded=is_editing):
                             st.session_state.selected_scene = scene_to_edit
 
                         st.session_state.editing_scene_id = None
+                        persist()
 
                         st.success(f"Scène '{edit_title}' mise à jour.")
                         st.rerun()
@@ -451,6 +703,43 @@ with st.expander("✏️ Modifier une scène", expanded=is_editing):
 
 
 # ============================================================
+# IMPORT D'IMAGE (P3)
+# ============================================================
+
+with st.expander("📤 Importer une image", expanded=False):
+    st.caption(
+        "PNG, JPG ou WEBP. L'image est copiée dans assets/uploads/ "
+        "et devient disponible dans les formulaires de scène."
+    )
+
+    uploaded_file = st.file_uploader(
+        "Fichier image",
+        type=["png", "jpg", "jpeg", "webp"],
+        key="studio_upload"
+    )
+
+    if uploaded_file is not None:
+        try:
+            stored_image = store_upload(uploaded_file.getvalue(), uploaded_file.name)
+        except ProjectError as exc:
+            st.error(str(exc))
+        else:
+            st.success(f"Image importée : {stored_image}")
+            st.image(stored_image, width=260)
+
+            if st.button("➕ Créer une scène avec cette image", width="stretch"):
+                scene_title = (
+                    Path(uploaded_file.name).stem.replace("_", " ").strip()
+                    or "Nouvelle scène"
+                )
+
+                add_scene(scene_title, 2.0, STYLES[0], stored_image)
+
+                st.success(f"Scène « {scene_title} » créée.")
+                st.rerun()
+
+
+# ============================================================
 # FORMULAIRE D'AJOUT DE SCÈNE (J4.2)
 # ============================================================
 
@@ -460,14 +749,14 @@ with st.expander("➕ Ajouter une nouvelle scène", expanded=False):
 
         with col_f1:
             new_title = st.text_input(
-                "Titre de la scène", 
+                "Titre de la scène",
                 value="Nouvelle scène",
                 disabled=st.session_state.is_playing
             )
             new_duration = st.number_input(
-                "Durée (secondes)", 
-                min_value=0.5, 
-                step=0.5, 
+                "Durée (secondes)",
+                min_value=0.5,
+                step=0.5,
                 value=2.0,
                 disabled=st.session_state.is_playing
             )
@@ -475,12 +764,12 @@ with st.expander("➕ Ajouter une nouvelle scène", expanded=False):
         with col_f2:
             new_style = st.selectbox(
                 "Style",
-                ["Whiteboard", "Whiteboard Couleur", "Story", "Mixte"],
+                list(STYLES),
                 disabled=st.session_state.is_playing
             )
-            new_image = st.text_input(
-                "Chemin de l'image", 
-                value="assets/images/Nur.jpeg",
+            new_image = image_selector(
+                "Image de la scène",
+                current="assets/images/Nur.jpeg",
                 disabled=st.session_state.is_playing
             )
 
@@ -492,20 +781,15 @@ with st.expander("➕ Ajouter une nouvelle scène", expanded=False):
         if submitted:
             if not new_title.strip():
                 st.error("Le titre de la scène ne peut pas être vide.")
+            elif not new_image:
+                st.error("Choisissez une image pour la scène.")
             else:
-                max_id = max((scene["id"] for scene in st.session_state.scenes), default=0)
-                new_id = max_id + 1
-
-                new_scene = {
-                    "id": new_id,
-                    "title": new_title.strip(),
-                    "duration": float(new_duration),
-                    "style": new_style,
-                    "image": new_image.strip()
-                }
-
-                st.session_state.scenes.append(new_scene)
-                st.session_state.selected_scene = new_scene
+                add_scene(
+                    new_title.strip(),
+                    new_duration,
+                    new_style,
+                    new_image
+                )
 
                 st.success(f"Scène '{new_title}' ajoutée avec succès !")
                 st.rerun()
@@ -522,12 +806,12 @@ MAX_COLS_PER_ROW = 4
 if total_scenes > 0:
     for row_start in range(0, total_scenes, MAX_COLS_PER_ROW):
         row_scenes = scenes[row_start : row_start + MAX_COLS_PER_ROW]
-        
+
         cols = st.columns(len(row_scenes))
-        
+
         for col_idx, (col, scene) in enumerate(zip(cols, row_scenes)):
             actual_index = row_start + col_idx
-            
+
             with col:
                 # En mode séquence, la scène active est celle à l'index courant
                 if st.session_state.sequence_mode:
@@ -612,6 +896,7 @@ if total_scenes > 0:
                         width="stretch"
                     ):
                         scenes[actual_index - 1], scenes[actual_index] = scenes[actual_index], scenes[actual_index - 1]
+                        persist()
                         st.rerun()
 
                 with col_right:
@@ -623,6 +908,7 @@ if total_scenes > 0:
                         width="stretch"
                     ):
                         scenes[actual_index + 1], scenes[actual_index] = scenes[actual_index], scenes[actual_index + 1]
+                        persist()
                         st.rerun()
 
                 # --------------------------------------------
@@ -671,6 +957,7 @@ if total_scenes > 0:
                                 st.session_state.selected_scene = st.session_state.scenes[0]
 
                             st.session_state[delete_key] = False
+                            persist()
 
                             st.success(f"Scène '{scene['title']}' supprimée.")
                             st.rerun()
@@ -688,5 +975,5 @@ else:
 
 st.divider()
 st.success(
-    "SKRIBO Studio — P1 : thème SKRIBO appliqué et export MP4 opérationnel"
+    "SKRIBO Studio — P3 : projets enregistrés, images importées, export MP4"
 )

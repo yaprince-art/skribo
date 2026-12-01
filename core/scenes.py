@@ -1,4 +1,12 @@
 
+STYLES = (
+    "Whiteboard",
+    "Whiteboard Couleur",
+    "Story",
+    "Mixte",
+)
+
+
 SCENES = [
     {
         "id": 1,
