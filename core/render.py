@@ -1,8 +1,7 @@
 """Moteur de rendu commun à l'aperçu et à l'export.
 
 Ce module ne dépend pas de Streamlit : il contient la préparation des
-scènes et la peinture incrémentale des traits, partagées par
-`core/playback.py` (Directeur Preview) et `video_builder.py` (MP4).
+scènes, les styles visuels et la peinture incrémentale des traits.
 
 Principe de la peinture incrémentale : le canvas des traits déjà terminés
 est conservé entre deux images. On n'ajoute que les nouveaux segments au
@@ -22,8 +21,36 @@ from core.stroke_composer import extract_strokes
 
 
 DEFAULT_FPS = 24
-BACKGROUND = 255
-INK = (0, 0, 0)
+
+# P4 : les styles ne sont plus décoratifs, ils changent le rendu.
+STYLE_LOOKS = {
+    "Whiteboard": {
+        "background": (255, 255, 255),
+        "ink": (0, 0, 0),
+        "colors": None,
+    },
+    "Whiteboard Couleur": {
+        "background": (255, 255, 255),
+        "ink": (120, 88, 245),
+        "colors": None,
+    },
+    "Story": {
+        "background": (255, 248, 240),
+        "ink": (58, 40, 24),
+        "colors": None,
+    },
+    "Mixte": {
+        "background": (255, 255, 255),
+        "ink": (0, 0, 0),
+        # Les traits sont colorés selon leur priorité.
+        "colors": [(30, 30, 30), (120, 88, 245), (0, 150, 136), (230, 120, 60)],
+    },
+}
+
+
+def style_look(style):
+    """Couleurs et fond associés à un style."""
+    return STYLE_LOOKS.get(style, STYLE_LOOKS["Whiteboard"])
 
 
 def fit_size(src_w, src_h, dst_w, dst_h):
@@ -76,7 +103,16 @@ class StrokePainter:
     on ne peint que le trait en cours et on copie la base.
     """
 
-    def __init__(self, strokes, width, height, thickness=2):
+    def __init__(
+        self,
+        strokes,
+        width,
+        height,
+        thickness=2,
+        background=(255, 255, 255),
+        ink=(0, 0, 0),
+        colors=None
+    ):
         self.width = width
         self.height = height
         self.thickness = thickness
@@ -85,11 +121,27 @@ class StrokePainter:
             np.array(stroke["points"], dtype=np.int32)
             for stroke in strokes
         ]
+        self.priorities = [
+            int(stroke.get("priority", 4))
+            for stroke in strokes
+        ]
         self.total = len(self.points)
 
-        self.base = np.full((height, width, 3), BACKGROUND, dtype=np.uint8)
+        self.background = tuple(background)
+        self.ink = tuple(ink)
+        self.colors = colors
+
+        self.base = np.full((height, width, 3), self.background, dtype=np.uint8)
         self._completed = 0
         self._last_progress = 0.0
+
+    def color_for(self, index):
+        """Couleur d'un trait selon sa priorité, ou encre uniforme."""
+        if not self.colors:
+            return self.ink
+
+        priority = self.priorities[index]
+        return self.colors[min(max(priority - 1, 0), len(self.colors) - 1)]
 
     def _paint(self, canvas, index, upto=None):
         pts = self.points[index]
@@ -104,12 +156,12 @@ class StrokePainter:
             canvas,
             [pts.reshape(-1, 1, 2)],
             False,
-            INK,
+            self.color_for(index),
             self.thickness
         )
 
     def _reset(self):
-        self.base[:] = BACKGROUND
+        self.base[:] = self.background
         self._completed = 0
 
     def frame(self, progress):
@@ -147,3 +199,18 @@ class StrokePainter:
     def image(self, progress):
         """Même chose, en image PIL."""
         return Image.fromarray(self.frame(progress))
+
+
+def painter_for(strokes, width, height, style="Whiteboard", thickness=2):
+    """Construit un peintre configuré pour un style."""
+    look = style_look(style)
+
+    return StrokePainter(
+        strokes,
+        width,
+        height,
+        thickness=thickness,
+        background=look["background"],
+        ink=look["ink"],
+        colors=look["colors"]
+    )

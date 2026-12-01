@@ -3,7 +3,7 @@ import time
 import streamlit as st
 from PIL import Image
 
-from image_processing import convert_to_sketch
+from core.sketch import convert_to_sketch
 from core.stroke_composer import (
     extract_strokes,
     visualize_strokes,

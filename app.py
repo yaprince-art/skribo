@@ -50,12 +50,14 @@ if "scenes" not in st.session_state:
         st.session_state.project_name = loaded_project["name"]
         st.session_state.project_slug = loaded_project["slug"]
         st.session_state.project_saved_at = loaded_project["updated_at"]
+        st.session_state.project_transition = loaded_project["transition"]
         st.session_state.project_notice = f"Projet « {loaded_project['name']} » rechargé."
     else:
         st.session_state.scenes = copy.deepcopy(DEFAULT_SCENES)
         st.session_state.project_name = "Mon film"
         st.session_state.project_slug = None
         st.session_state.project_saved_at = None
+        st.session_state.project_transition = "cut"
         st.session_state.project_notice = None
 
 if (
@@ -67,6 +69,9 @@ if (
 
 if "project_error" not in st.session_state:
     st.session_state.project_error = None
+
+if "project_transition" not in st.session_state:
+    st.session_state.project_transition = "cut"
 
 if "is_playing" not in st.session_state:
     st.session_state.is_playing = False
@@ -96,7 +101,8 @@ def persist():
         infos = save_project(
             st.session_state.project_name,
             st.session_state.scenes,
-            slug=st.session_state.project_slug
+            slug=st.session_state.project_slug,
+            transition=st.session_state.project_transition
         )
     except ProjectError as exc:
         st.session_state.project_error = str(exc)
@@ -116,6 +122,7 @@ def open_project(slug):
     st.session_state.project_name = project["name"]
     st.session_state.project_slug = project["slug"]
     st.session_state.project_saved_at = project["updated_at"]
+    st.session_state.project_transition = project["transition"]
     st.session_state.selected_scene = project["scenes"][0]
     st.session_state.editing_scene_id = None
     st.session_state.export_result = None
@@ -123,8 +130,11 @@ def open_project(slug):
     st.session_state.current_sequence_index = 0
     st.session_state.project_notice = f"Projet « {project['name']} » ouvert."
 
+    # La transition appartient au projet : le sélecteur repart de sa valeur.
+    st.session_state.pop("export_transition", None)
 
-def add_scene(title, duration, style, image):
+
+def add_scene(title, duration, style, image, caption="", narration=""):
     """Ajoute une scène au storyboard et sauvegarde."""
     scenes = st.session_state.scenes
 
@@ -135,7 +145,9 @@ def add_scene(title, duration, style, image):
         "title": title,
         "duration": float(duration),
         "style": style,
-        "image": image
+        "image": image,
+        "caption": str(caption or "").strip(),
+        "narration": str(narration or "").strip()
     }
 
     scenes.append(scene)
@@ -342,18 +354,36 @@ with left:
         f"{sum(scene['duration'] for scene in st.session_state.scenes)} s"
     )
 
-    st.subheader("✨ Styles")
+    st.subheader("⚡ Lecture")
 
-    st.radio(
-        "Style principal",
-        [
-            "Whiteboard",
-            "Whiteboard Couleur",
-            "Story",
-            "Mixte"
-        ],
+    preview_speed = st.selectbox(
+        "Vitesse de lecture",
+        [0.5, 1.0, 1.5, 2.0],
+        index=1,
+        format_func=lambda value: f"{value:g}×",
+        key="preview_speed",
         disabled=st.session_state.is_playing
     )
+
+    st.subheader("✨ Styles")
+
+    global_style = st.selectbox(
+        "Style",
+        list(STYLES),
+        key="global_style",
+        disabled=st.session_state.is_playing
+    )
+
+    if st.button(
+        "Appliquer ce style à toutes les scènes",
+        width="stretch",
+        disabled=st.session_state.is_playing
+    ):
+        for scene_to_style in st.session_state.scenes:
+            scene_to_style["style"] = global_style
+
+        persist()
+        st.rerun()
 
 
 # ============================================================
@@ -410,7 +440,10 @@ with right:
                             try:
                                 play_scene(
                                     str(preview_path),
-                                    duration=scene["duration"]
+                                    duration=scene["duration"],
+                                    speed=preview_speed,
+                                    style=scene["style"],
+                                    caption=scene.get("caption", "")
                                 )
                             except Exception as e:
                                 st.error(f"Erreur lors de la lecture : {e}")
@@ -454,7 +487,10 @@ with right:
                         try:
                             play_scene(
                                 str(preview_path),
-                                duration=scene["duration"]
+                                duration=scene["duration"],
+                                speed=preview_speed,
+                                style=scene["style"],
+                                caption=scene.get("caption", "")
                             )
                         except Exception as e:
                             st.error(f"Erreur lors de la lecture : {e}")
@@ -500,7 +536,7 @@ if len(st.session_state.scenes) > 0 and not st.session_state.sequence_mode:
 
 
 # ============================================================
-# EXPORT MP4 (P1)
+# EXPORT MP4 (P1, enrichi en P4)
 # ============================================================
 
 st.divider()
@@ -535,6 +571,42 @@ with col_x3:
         disabled=st.session_state.is_playing
     )
 
+col_x4, col_x5, col_x6 = st.columns([1, 1, 2])
+
+with col_x4:
+    export_transition = st.selectbox(
+        "Transition",
+        ["cut", "fade"],
+        index=0 if st.session_state.project_transition == "cut" else 1,
+        format_func=lambda value: "Coupure" if value == "cut" else "Fondu",
+        disabled=st.session_state.is_playing,
+        key="export_transition"
+    )
+
+with col_x5:
+    export_speed = st.selectbox(
+        "Vitesse",
+        [1.0, 1.5, 2.0],
+        index=0,
+        format_func=lambda value: f"{value:g}×",
+        disabled=st.session_state.is_playing,
+        key="export_speed"
+    )
+
+with col_x6:
+    export_voiceover = st.checkbox(
+        "Voix off (gTTS)",
+        value=False,
+        disabled=st.session_state.is_playing,
+        help="Synthétise la narration de chaque scène (connexion Internet requise)."
+    )
+
+if export_voiceover and export_speed != 1.0:
+    st.warning(
+        "La voix off impose une vitesse de 1× : "
+        f"la vitesse {export_speed:g}× sera ignorée."
+    )
+
 launch_export = st.button(
     "🎬 Générer le MP4",
     type="primary",
@@ -549,6 +621,13 @@ if launch_export:
     film_name = safe_film_name(export_name)
     target = Path("output") / f"{film_name}.mp4"
 
+    speed = export_speed if not export_voiceover else 1.0
+
+    # La transition fait partie du projet : on la mémorise.
+    if st.session_state.project_transition != export_transition:
+        st.session_state.project_transition = export_transition
+        persist()
+
     status = st.empty()
     bar = st.progress(0)
 
@@ -562,6 +641,9 @@ if launch_export:
             target,
             fps=export_fps,
             with_hand=export_hand,
+            transition=export_transition,
+            speed=speed,
+            voiceover=export_voiceover,
             progress=_on_progress
         )
     except ExportError as exc:
@@ -606,6 +688,16 @@ if result and Path(result["path"]).exists():
         f"{result['size'][0]}×{result['size'][1]} · "
         f"{result['bytes'] / (1024 * 1024):.1f} Mo"
     )
+
+    if result.get("voiceover"):
+        st.caption("🔊 Piste audio incluse.")
+
+    for adjustment in result.get("adjustments") or []:
+        st.info(
+            f"Scène « {adjustment['title']} » rallongée de "
+            f"{adjustment['from']} s à {adjustment['to']} s "
+            f"pour contenir sa narration ({adjustment['audio']} s)."
+        )
 
 
 # ============================================================
@@ -654,6 +746,18 @@ with st.expander("✏️ Modifier une scène", expanded=is_editing):
                         disabled=st.session_state.is_playing
                     )
 
+                edit_caption = st.text_input(
+                    "Titre affiché dans la vidéo (optionnel)",
+                    value=scene_to_edit.get("caption", ""),
+                    disabled=st.session_state.is_playing
+                )
+                edit_narration = st.text_area(
+                    "Narration (voix off, optionnel)",
+                    value=scene_to_edit.get("narration", ""),
+                    height=90,
+                    disabled=st.session_state.is_playing
+                )
+
                 col_submit, col_cancel = st.columns(2)
 
                 with col_submit:
@@ -680,6 +784,8 @@ with st.expander("✏️ Modifier une scène", expanded=is_editing):
                         scene_to_edit["duration"] = float(edit_duration)
                         scene_to_edit["style"] = edit_style
                         scene_to_edit["image"] = edit_image.strip()
+                        scene_to_edit["caption"] = edit_caption.strip()
+                        scene_to_edit["narration"] = edit_narration.strip()
 
                         if st.session_state.selected_scene["id"] == scene_to_edit["id"]:
                             st.session_state.selected_scene = scene_to_edit
@@ -773,6 +879,18 @@ with st.expander("➕ Ajouter une nouvelle scène", expanded=False):
                 disabled=st.session_state.is_playing
             )
 
+        new_caption = st.text_input(
+            "Titre affiché dans la vidéo (optionnel)",
+            value="",
+            disabled=st.session_state.is_playing
+        )
+        new_narration = st.text_area(
+            "Narration (voix off, optionnel)",
+            value="",
+            height=90,
+            disabled=st.session_state.is_playing
+        )
+
         submitted = st.form_submit_button(
             "✅ Ajouter la scène au Storyboard",
             disabled=st.session_state.is_playing
@@ -788,7 +906,9 @@ with st.expander("➕ Ajouter une nouvelle scène", expanded=False):
                     new_title.strip(),
                     new_duration,
                     new_style,
-                    new_image
+                    new_image,
+                    caption=new_caption,
+                    narration=new_narration
                 )
 
                 st.success(f"Scène '{new_title}' ajoutée avec succès !")
@@ -869,6 +989,12 @@ if total_scenes > 0:
                 st.caption(f"📍 Position {actual_index + 1} / {total_scenes}")
                 st.caption(f"⏱ {scene['duration']} secondes")
                 st.caption(f"✏️ {scene['style']}")
+
+                if scene.get("caption"):
+                    st.caption(f"🖊 {scene['caption'][:42]}")
+
+                if scene.get("narration"):
+                    st.caption(f"🔊 {scene['narration'][:42]}")
 
                 # --------------------------------------------
                 # Sélection (désactivée en mode séquence ou pendant lecture)
@@ -975,5 +1101,5 @@ else:
 
 st.divider()
 st.success(
-    "SKRIBO Studio — P3 : projets enregistrés, images importées, export MP4"
+    "SKRIBO Studio — P4 : styles, titres, transitions, vitesse et voix off"
 )

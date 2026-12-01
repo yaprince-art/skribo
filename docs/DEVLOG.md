@@ -148,3 +148,43 @@ Le projet vivait uniquement en mémoire : un refresh du navigateur effaçait tou
 ## Prochaine étape
 
 P4 — Fini : transitions, titres, vitesse, voix off et dette technique.
+
+
+# DEVLOG — P4 : Fini
+
+## Date
+
+2 décembre 2026
+
+## Réalisé
+
+* Styles réels : Whiteboard, Whiteboard Couleur, Story et Mixte changent l'encre et le fond du rendu (core/render.py). Le sélecteur de style n'est plus décoratif.
+* Titres incrustés : core/text.py, bandeau translucide, retour à la ligne automatique, police proportionnelle à la hauteur de l'image.
+* Transitions : coupure ou fondu de 0,3 s vers la couleur de fond du style, entre les scènes, à l'export.
+* Vitesse : 0,5x à 2x dans l'aperçu, 1x à 2x à l'export. Le retard n'est jamais cumulé.
+* Voix off : core/voice.py (gTTS, cache par empreinte du texte). Une scène trop courte pour sa narration est rallongée à l'export, et l'ajustement est affiché à l'utilisateur.
+* Projet : champ transition enregistré (schéma v2) ; les scènes portent caption et narration.
+* Dette : image_processing.py supprimé (doublon identique de core/sketch.py), convert_to_sketch durci pour les PNG en RGBA, page Timeline branchée sur le vrai projet enregistré.
+
+## Vérifications
+
+* Les 4 écrans se lancent sans exception.
+* Scène avec titre et narration : enregistrée puis rechargée (schéma v2).
+* Aperçu en 2x : lecture accélérée, mesures cohérentes.
+* Export fondu + voix off : 275 images, 11,47 s, piste audio AAC confirmée par ffmpeg.
+* Narration de 4,22 s dans une scène de 2 s : scène rallongée à 4,47 s, message affiché.
+* Vitesse 2x + voix off : refusé avec un message explicite.
+* Titres vérifiés sur des images extraites du MP4 ; fondu vérifié de la même façon.
+
+## Bilan du plan
+
+* P1 — Productible : thème réparé, export MP4.
+* P2 — Fluide : aperçu 6x plus rapide, encre et main synchronisées.
+* P3 — Persistant : projets en JSON, images importées.
+* P4 — Fini : styles, titres, transitions, vitesse, voix off.
+
+## Suite possible
+
+* Transitions personnalisées (balayage, fondu enchaîné entre deux scènes).
+* Voix off avec choix de langue et de vitesse de parole.
+* Tests automatisés et intégration continue.

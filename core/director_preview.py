@@ -2,7 +2,7 @@
 
 Les images ne sont plus recalculées à chaque frame : elles viennent du
 cache de `core/playback.py`. La durée de la scène est respectée même si
-l'affichage prend un peu de retard.
+l'affichage prend un peu de retard, et la vitesse de lecture est réglable.
 """
 
 import time
@@ -34,21 +34,32 @@ def _resolve_path(image):
     )
 
 
-def play_scene(image, duration=3, fps=DEFAULT_FPS, with_hand=True):
+def play_scene(
+    image,
+    duration=3,
+    fps=DEFAULT_FPS,
+    with_hand=True,
+    speed=1.0,
+    style="Whiteboard",
+    caption=""
+):
     """Joue une scène image par image dans le navigateur."""
     with st.spinner("Préparation de l'animation…"):
         frames = get_frames(
             _resolve_path(image),
             duration,
             fps=fps,
-            with_hand=with_hand
+            with_hand=with_hand,
+            style=style,
+            caption=caption
         )
 
     frame_placeholder = st.empty()
     progress_bar = st.progress(0)
 
     count = len(frames)
-    frame_duration = float(duration) / count
+    speed = max(float(speed), 0.1)
+    frame_duration = float(duration) / speed / count
     started = time.perf_counter()
 
     for index, frame in enumerate(frames):

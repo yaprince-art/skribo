@@ -15,6 +15,7 @@ output/
 # Données utilisateur (projets et images importées)
 projects/
 assets/uploads/
+assets/audio/
 
 # VS Code
 .vscode/

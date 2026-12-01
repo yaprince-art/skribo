@@ -7,6 +7,7 @@
 * OpenCV (croquis)
 * Pillow (images)
 * MoviePy + FFmpeg (export MP4)
+* gTTS (voix off)
 
 ## Architecture cible
 

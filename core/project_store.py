@@ -25,11 +25,15 @@ IMAGES_DIR = Path("assets/images")
 UPLOADS_DIR = Path("assets/uploads")
 CURRENT_MARKER = ".current"
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
+TRANSITIONS = ("cut", "fade")
+DEFAULT_TRANSITION = "cut"
 DEFAULT_DURATION = 2.0
 MIN_DURATION = 0.5
 MAX_DURATION = 600.0
+MAX_CAPTION = 240
+MAX_NARRATION = 1200
 
 
 class ProjectError(Exception):
@@ -98,6 +102,8 @@ def normalize_scene(scene, scene_id=None):
         "duration": round(duration, 2),
         "style": style,
         "image": str(scene.get("image") or "").strip(),
+        "caption": str(scene.get("caption") or "").strip()[:MAX_CAPTION],
+        "narration": str(scene.get("narration") or "").strip()[:MAX_NARRATION],
     }
 
 
@@ -150,7 +156,7 @@ def list_projects():
     return projects
 
 
-def save_project(name, scenes, slug=None):
+def save_project(name, scenes, slug=None, transition=DEFAULT_TRANSITION):
     """Écrit le projet sur disque (écriture atomique)."""
     scenes = normalize_scenes(scenes)
 
@@ -159,6 +165,10 @@ def save_project(name, scenes, slug=None):
 
     name = str(name or "").strip() or "Mon film"
     slug = slug or slugify(name)
+
+    if transition not in TRANSITIONS:
+        transition = DEFAULT_TRANSITION
+
     _ensure_dir(PROJECTS_DIR)
 
     data = {
@@ -166,6 +176,7 @@ def save_project(name, scenes, slug=None):
         "name": name,
         "slug": slug,
         "updated_at": now(),
+        "transition": transition,
         "scenes": scenes,
     }
 
@@ -218,6 +229,7 @@ def load_project(slug):
         "slug": data.get("slug") or slug,
         "name": data.get("name") or slug,
         "updated_at": data.get("updated_at") or "",
+        "transition": data.get("transition") or DEFAULT_TRANSITION,
         "scenes": scenes,
     }
 

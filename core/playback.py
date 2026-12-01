@@ -18,12 +18,14 @@ from pathlib import Path
 from PIL import Image
 
 from core.hand import get_current_tip, hand_size_for, overlay_hand
-from core.render import StrokePainter, frame_count, prepare_scene
+from core.render import frame_count, painter_for, prepare_scene
+from core.text import draw_caption
 
 
 PREVIEW_SIZE = (960, 960)
 DEFAULT_FPS = 24
 MAX_CACHED_SCENES = 8
+CAPTION_INK = (25, 25, 25)
 
 
 def _stat_signature(path):
@@ -39,14 +41,25 @@ def _stat_signature(path):
 
 
 @lru_cache(maxsize=MAX_CACHED_SCENES)
-def _render_frames(image_path, signature, size, fps, duration, with_hand, thickness):
+def _render_frames(
+    image_path,
+    signature,
+    size,
+    fps,
+    duration,
+    with_hand,
+    thickness,
+    style,
+    caption
+):
     """Calcule et encode toutes les images d'une scène (mise en cache)."""
     sketch, strokes = prepare_scene(image_path, size)
 
-    painter = StrokePainter(
+    painter = painter_for(
         strokes,
         sketch.width,
         sketch.height,
+        style=style,
         thickness=thickness
     )
 
@@ -67,6 +80,9 @@ def _render_frames(image_path, signature, size, fps, duration, with_hand, thickn
                 size=hand_size
             ).convert("RGB")
 
+        if caption:
+            image = draw_caption(image, caption, ink=CAPTION_INK)
+
         buffer = BytesIO()
         image.save(buffer, format="PNG", compress_level=1)
         frames.append(buffer.getvalue())
@@ -80,7 +96,9 @@ def get_frames(
     size=PREVIEW_SIZE,
     fps=DEFAULT_FPS,
     with_hand=True,
-    thickness=2
+    thickness=2,
+    style="Whiteboard",
+    caption=""
 ):
     """Images d'une scène, encodées en PNG et mises en cache."""
     signature = _stat_signature(image_path)
@@ -92,7 +110,9 @@ def get_frames(
         fps,
         float(duration),
         with_hand,
-        thickness
+        thickness,
+        style,
+        str(caption or "")
     )
 
 
