@@ -22,7 +22,7 @@ from PIL import Image
 from core.hand import get_current_tip, hand_size_for, overlay_hand
 from core.render import frame_count, painter_for, prepare_scene, style_look
 from core.text import draw_caption
-from core.voice import VoiceError, narration_duration
+from core.voice import VoiceError, audio_duration, narration_duration
 
 
 DEFAULT_FPS = 24
@@ -71,8 +71,32 @@ def _prepare(scene, size):
 
 
 def _scene_audio(scene, voiceover, lang):
-    """Durée et chemin de la narration d'une scène."""
-    if not voiceover or not str(scene.get("narration") or "").strip():
+    """Durée et chemin de la bande son d'une scène.
+
+    Priorité au fichier audio importé ; sinon le texte de narration est
+    synthétisé par gTTS.
+    """
+    if not voiceover:
+        return 0.0, None
+
+    imported = str(scene.get("audio") or "").strip()
+
+    if imported:
+        path = Path(imported)
+
+        if not path.exists():
+            raise ExportError(
+                f"Voix off introuvable pour la scène « {scene['title']} » : {path}"
+            )
+
+        try:
+            return audio_duration(path), path
+        except Exception as exc:
+            raise ExportError(
+                f"Impossible de lire l'audio de la scène « {scene['title']} » : {exc}"
+            ) from exc
+
+    if not str(scene.get("narration") or "").strip():
         return 0.0, None
 
     try:

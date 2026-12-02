@@ -188,3 +188,31 @@ P4 — Fini : transitions, titres, vitesse, voix off et dette technique.
 * Transitions personnalisées (balayage, fondu enchaîné entre deux scènes).
 * Voix off avec choix de langue et de vitesse de parole.
 * Tests automatisés et intégration continue.
+
+
+# DEVLOG — Générateur de visuels et voix off importée
+
+## Date
+
+2 décembre 2026
+
+## Le constat
+
+Deux manques : un créateur sans image n'avait rien à importer, et une voix off produite ailleurs (ElevenLabs, enregistrement humain) ne pouvait pas entrer dans Skribo.
+
+## Réalisé
+
+* core/generator.py : génération de visuels sans fichier de départ. Texte, 13 pictogrammes dessinés au trait, 3 formats (16:9, carré, 9:16), 5 couleurs, 2 fonds. Le PNG est écrit dans assets/generated/ et devient une scène en un clic.
+* Voix off importée : champ audio dans la scène (schéma v3), core.project_store.store_audio() avec dédoublonnage par empreinte, formats mp3, wav, m4a, ogg, aac, flac, opus.
+* Priorité audio à l'export : le fichier importé passe avant la synthèse gTTS ; à défaut la narration est synthétisée.
+* Interface : nouvel expander « Générer une image » (aperçu temps réel), uploader audio dans les formulaires d'ajout et d'édition, suppression possible d'une voix off.
+* Les visuels générés passent par le moteur whiteboard : 52 traits détectés sur un visuel titre + flèche, rendu au contour.
+
+## Vérifications
+
+* Import audio : dédoublonné, format refusé proprement, chemin stocké en assets/audio/imports/.
+* Export avec voix importée : scène rallongée de 1,5 s à 3,28 s pour un clip de 3,03 s, piste AAC présente.
+* Audio introuvable : message explicite, pas de plantage.
+* Génération : scène créée avec assets/generated/une-idee-*.png, fichier présent.
+* Persistance : champ audio relu depuis le JSON (schéma v3).
+* Les 4 écrans sans exception ; 2 uploaders présents (image et audio).

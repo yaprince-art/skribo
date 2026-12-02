@@ -46,7 +46,17 @@ for index, scene in enumerate(scenes):
         if scene.get("caption"):
             st.caption(f"🖊 {scene['caption'][:40]}")
 
-        if scene.get("narration"):
+        if scene.get("audio"):
+            st.caption("🎧 voix off importée")
+
+            try:
+                from core.voice import audio_duration
+
+                st.caption(f"durée audio : {audio_duration(scene['audio']):.1f} s")
+            except Exception:
+                st.caption("fichier audio introuvable")
+
+        elif scene.get("narration"):
             st.caption(f"🔊 {scene['narration'][:40]}")
 
             try:

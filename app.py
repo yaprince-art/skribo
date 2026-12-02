@@ -5,6 +5,15 @@ from PIL import Image
 import streamlit as st
 
 from core.director_preview import play_scene
+from core.generator import (
+    BACKGROUNDS,
+    CAPTIONS,
+    COLORS,
+    FORMATS,
+    PICTOGRAM_CHOICES,
+    generate_image,
+    save_generated,
+)
 from core.project_store import (
     ProjectError,
     available_images,
@@ -14,6 +23,7 @@ from core.project_store import (
     load_project,
     save_project,
     slugify,
+    store_audio,
     store_upload,
 )
 from core.scenes import SCENES as DEFAULT_SCENES
@@ -134,7 +144,7 @@ def open_project(slug):
     st.session_state.pop("export_transition", None)
 
 
-def add_scene(title, duration, style, image, caption="", narration=""):
+def add_scene(title, duration, style, image, caption="", narration="", audio=""):
     """Ajoute une scène au storyboard et sauvegarde."""
     scenes = st.session_state.scenes
 
@@ -147,7 +157,8 @@ def add_scene(title, duration, style, image, caption="", narration=""):
         "style": style,
         "image": image,
         "caption": str(caption or "").strip(),
-        "narration": str(narration or "").strip()
+        "narration": str(narration or "").strip(),
+        "audio": str(audio or "").strip()
     }
 
     scenes.append(scene)
@@ -595,10 +606,13 @@ with col_x5:
 
 with col_x6:
     export_voiceover = st.checkbox(
-        "Voix off (gTTS)",
+        "Voix off (importée ou gTTS)",
         value=False,
         disabled=st.session_state.is_playing,
-        help="Synthétise la narration de chaque scène (connexion Internet requise)."
+        help=(
+            "Utilise la voix off importée de chaque scène ; à défaut, "
+            "synthétise sa narration (connexion Internet requise)."
+        )
     )
 
 if export_voiceover and export_speed != 1.0:
@@ -758,6 +772,23 @@ with st.expander("✏️ Modifier une scène", expanded=is_editing):
                     disabled=st.session_state.is_playing
                 )
 
+                edit_audio_file = st.file_uploader(
+                    "Voix off importée (facultatif — remplace la narration)",
+                    type=["mp3", "wav", "m4a", "ogg", "aac", "flac"],
+                    key=f"edit_audio_{scene_to_edit['id']}",
+                    disabled=st.session_state.is_playing
+                )
+
+                if scene_to_edit.get("audio"):
+                    st.caption(f"🔊 Voix off actuelle : {scene_to_edit['audio']}")
+                    edit_remove_audio = st.checkbox(
+                        "Supprimer cette voix off",
+                        key=f"remove_audio_{scene_to_edit['id']}",
+                        disabled=st.session_state.is_playing
+                    )
+                else:
+                    edit_remove_audio = False
+
                 col_submit, col_cancel = st.columns(2)
 
                 with col_submit:
@@ -780,21 +811,39 @@ with st.expander("✏️ Modifier une scène", expanded=is_editing):
                     elif not edit_image:
                         st.error("Choisissez une image pour la scène.")
                     else:
-                        scene_to_edit["title"] = edit_title.strip()
-                        scene_to_edit["duration"] = float(edit_duration)
-                        scene_to_edit["style"] = edit_style
-                        scene_to_edit["image"] = edit_image.strip()
-                        scene_to_edit["caption"] = edit_caption.strip()
-                        scene_to_edit["narration"] = edit_narration.strip()
+                        audio_value = (
+                            "" if edit_remove_audio
+                            else scene_to_edit.get("audio", "")
+                        )
+                        audio_error = False
 
-                        if st.session_state.selected_scene["id"] == scene_to_edit["id"]:
-                            st.session_state.selected_scene = scene_to_edit
+                        if edit_audio_file is not None:
+                            try:
+                                audio_value = store_audio(
+                                    edit_audio_file.getvalue(),
+                                    edit_audio_file.name
+                                )
+                            except ProjectError as exc:
+                                st.error(str(exc))
+                                audio_error = True
 
-                        st.session_state.editing_scene_id = None
-                        persist()
+                        if not audio_error:
+                            scene_to_edit["title"] = edit_title.strip()
+                            scene_to_edit["duration"] = float(edit_duration)
+                            scene_to_edit["style"] = edit_style
+                            scene_to_edit["image"] = edit_image.strip()
+                            scene_to_edit["caption"] = edit_caption.strip()
+                            scene_to_edit["narration"] = edit_narration.strip()
+                            scene_to_edit["audio"] = audio_value
 
-                        st.success(f"Scène '{edit_title}' mise à jour.")
-                        st.rerun()
+                            if st.session_state.selected_scene["id"] == scene_to_edit["id"]:
+                                st.session_state.selected_scene = scene_to_edit
+
+                            st.session_state.editing_scene_id = None
+                            persist()
+
+                            st.success(f"Scène '{edit_title}' mise à jour.")
+                            st.rerun()
 
                 if cancel_edits:
                     st.session_state.editing_scene_id = None
@@ -846,6 +895,74 @@ with st.expander("📤 Importer une image", expanded=False):
 
 
 # ============================================================
+# GÉNÉRATEUR D'IMAGE
+# ============================================================
+
+with st.expander("🎨 Générer une image", expanded=False):
+    st.caption(
+        "Aucun fichier sous la main ? Composez un visuel : un texte, "
+        "un pictogramme au trait, un format, une couleur."
+    )
+
+    col_gen1, col_gen2 = st.columns(2)
+
+    with col_gen1:
+        gen_text = st.text_input(
+            "Texte principal",
+            value="",
+            key="gen_text",
+            disabled=st.session_state.is_playing
+        )
+
+    with col_gen2:
+        gen_picto = st.selectbox(
+            "Pictogramme",
+            PICTOGRAM_CHOICES,
+            format_func=lambda key: CAPTIONS.get(key, key),
+            key="gen_picto",
+            disabled=st.session_state.is_playing
+        )
+
+    col_gen3, col_gen4, col_gen5 = st.columns(3)
+
+    with col_gen3:
+        gen_format = st.selectbox("Format", list(FORMATS), key="gen_format")
+
+    with col_gen4:
+        gen_color = st.selectbox("Couleur", list(COLORS), key="gen_color")
+
+    with col_gen5:
+        gen_background = st.selectbox(
+            "Fond", list(BACKGROUNDS), key="gen_background"
+        )
+
+    if gen_text.strip() or gen_picto != "aucun":
+        generated = generate_image(
+            text=gen_text,
+            pictogram=gen_picto,
+            size=FORMATS[gen_format],
+            background=BACKGROUNDS[gen_background],
+            ink=COLORS[gen_color]
+        )
+
+        st.image(generated, caption="Aperçu du visuel", width="stretch")
+
+        if st.button("➕ Créer une scène avec ce visuel", width="stretch"):
+            stored_image = save_generated(
+                generated,
+                gen_text or CAPTIONS.get(gen_picto, "visuel")
+            )
+            scene_title = gen_text.strip() or CAPTIONS.get(gen_picto, "Visuel")
+
+            add_scene(scene_title, 2.0, STYLES[0], stored_image)
+
+            st.success(f"Scène « {scene_title} » créée avec le visuel généré.")
+            st.rerun()
+    else:
+        st.info("Saisissez un texte ou choisissez un pictogramme pour voir l'aperçu.")
+
+
+# ============================================================
 # FORMULAIRE D'AJOUT DE SCÈNE (J4.2)
 # ============================================================
 
@@ -890,6 +1007,12 @@ with st.expander("➕ Ajouter une nouvelle scène", expanded=False):
             height=90,
             disabled=st.session_state.is_playing
         )
+        new_audio = st.file_uploader(
+            "Voix off importée (facultatif — remplace la narration ci-dessus)",
+            type=["mp3", "wav", "m4a", "ogg", "aac", "flac"],
+            key="new_scene_audio",
+            disabled=st.session_state.is_playing
+        )
 
         submitted = st.form_submit_button(
             "✅ Ajouter la scène au Storyboard",
@@ -902,17 +1025,31 @@ with st.expander("➕ Ajouter une nouvelle scène", expanded=False):
             elif not new_image:
                 st.error("Choisissez une image pour la scène.")
             else:
-                add_scene(
-                    new_title.strip(),
-                    new_duration,
-                    new_style,
-                    new_image,
-                    caption=new_caption,
-                    narration=new_narration
-                )
+                stored_audio = ""
 
-                st.success(f"Scène '{new_title}' ajoutée avec succès !")
-                st.rerun()
+                if new_audio is not None:
+                    try:
+                        stored_audio = store_audio(
+                            new_audio.getvalue(),
+                            new_audio.name
+                        )
+                    except ProjectError as exc:
+                        st.error(str(exc))
+                        stored_audio = None
+
+                if stored_audio is not None:
+                    add_scene(
+                        new_title.strip(),
+                        new_duration,
+                        new_style,
+                        new_image,
+                        caption=new_caption,
+                        narration=new_narration,
+                        audio=stored_audio
+                    )
+
+                    st.success(f"Scène '{new_title}' ajoutée avec succès !")
+                    st.rerun()
 
 
 # ============================================================
@@ -993,8 +1130,11 @@ if total_scenes > 0:
                 if scene.get("caption"):
                     st.caption(f"🖊 {scene['caption'][:42]}")
 
-                if scene.get("narration"):
+                if scene.get("narration") and not scene.get("audio"):
                     st.caption(f"🔊 {scene['narration'][:42]}")
+
+                if scene.get("audio"):
+                    st.caption("🎧 Voix off importée")
 
                 # --------------------------------------------
                 # Sélection (désactivée en mode séquence ou pendant lecture)
@@ -1101,5 +1241,5 @@ else:
 
 st.divider()
 st.success(
-    "SKRIBO Studio — P4 : styles, titres, transitions, vitesse et voix off"
+    "SKRIBO Studio — générateur de visuels et voix off importée"
 )

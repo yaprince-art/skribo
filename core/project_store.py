@@ -23,10 +23,13 @@ from core.scenes import STYLES
 PROJECTS_DIR = Path("projects")
 IMAGES_DIR = Path("assets/images")
 UPLOADS_DIR = Path("assets/uploads")
+GENERATED_DIR = Path("assets/generated")
+AUDIO_DIR = Path("assets/audio/imports")
 CURRENT_MARKER = ".current"
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
+AUDIO_EXTENSIONS = (".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac", ".opus")
 TRANSITIONS = ("cut", "fade")
 DEFAULT_TRANSITION = "cut"
 DEFAULT_DURATION = 2.0
@@ -104,6 +107,7 @@ def normalize_scene(scene, scene_id=None):
         "image": str(scene.get("image") or "").strip(),
         "caption": str(scene.get("caption") or "").strip()[:MAX_CAPTION],
         "narration": str(scene.get("narration") or "").strip()[:MAX_NARRATION],
+        "audio": str(scene.get("audio") or "").strip(),
     }
 
 
@@ -298,10 +302,10 @@ def load_last_project():
 # ------------------------------------------------------------------
 
 def available_images():
-    """Images utilisables dans une scène (assets/images + imports)."""
+    """Images utilisables dans une scène (assets + imports + générées)."""
     images = []
 
-    for folder in (IMAGES_DIR, UPLOADS_DIR):
+    for folder in (IMAGES_DIR, UPLOADS_DIR, GENERATED_DIR):
         if not folder.exists():
             continue
 
@@ -335,5 +339,32 @@ def store_upload(data, filename):
             destination.write_bytes(data)
         except OSError as exc:
             raise ProjectError(f"Impossible d'enregistrer l'image : {exc}") from exc
+
+    return destination.as_posix()
+
+
+def store_audio(data, filename):
+    """Enregistre une voix off importée et retourne son chemin relatif."""
+    if not data:
+        raise ProjectError("Le fichier audio envoyé est vide.")
+
+    suffix = Path(str(filename or "")).suffix.lower()
+
+    if suffix not in AUDIO_EXTENSIONS:
+        raise ProjectError(
+            f"Format audio non pris en charge : {suffix or 'inconnu'}. "
+            f"Formats acceptés : {', '.join(AUDIO_EXTENSIONS)}."
+        )
+
+    digest = hashlib.sha1(data).hexdigest()[:12]
+    _ensure_dir(AUDIO_DIR)
+
+    destination = AUDIO_DIR / f"{digest}{suffix}"
+
+    if not destination.exists():
+        try:
+            destination.write_bytes(data)
+        except OSError as exc:
+            raise ProjectError(f"Impossible d'enregistrer l'audio : {exc}") from exc
 
     return destination.as_posix()
