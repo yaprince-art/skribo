@@ -1,57 +1,30 @@
-# 🚀 ROADMAP SKRIBO
 
-> Feuille de route officielle du projet SKRIBO
+import cv2
+import numpy as np
+from PIL import Image
 
-## Vision
 
-Créer une application SaaS capable de transformer un script, des images et une narration en vidéos professionnelles (Whiteboard, illustrées et mixtes), grâce à une interface simple et un moteur de rendu puissant.
+def convert_to_sketch(image):
+    """
+    Convertit une image en croquis Whiteboard.
+    Retourne une image PIL.
+    """
 
----
+    # PIL -> OpenCV
+    img = np.array(image.convert("RGB"))
+    img = cv2.cvtColor(img, cv2.COLOR_RGB2BGR)
 
-# J0 – Les Fondations ✅
+    # Niveaux de gris
+    gray = cv2.cvtColor(img, cv2.COLOR_BGR2GRAY)
 
-* Python installé
-* Git installé
-* FFmpeg installé
-* Projet créé
-* Environnement `.venv`
+    # Flou
+    blur = cv2.GaussianBlur(gray, (5, 5), 0)
 
----
+    # Détection des contours
+    edges = cv2.Canny(blur, 50, 150)
 
-# J1 – Le Premier Trait ✅
+    # Fond blanc + traits noirs
+    sketch = cv2.bitwise_not(edges)
 
-* Image → Croquis Whiteboard
-* OpenCV intégré
-* Interface Streamlit
-
----
-
-# J2 – Le Crayon Prend Vie ✅
-
-* Architecture `core`
-* Première animation GIF
-* Animation affichée dans Streamlit
-
----
-
-# J3 – Le Trait Intelligent (prochaine étape)
-
-Objectif :
-
-* Transformer les contours en chemins.
-* Dessiner les lignes progressivement.
-* Préparer la main animée.
-
----
-
-# Vision long terme
-
-* Séquenceur multi-scènes
-* Voix off
-* Export MP4
-* FastAPI
-* Next.js
-* Stripe
-* Cloudflare R2
-* Génération IA
-* Français / Anglais
+    # Retour en PIL
+    return Image.fromarray(sketch)
