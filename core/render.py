@@ -188,11 +188,15 @@ class StrokePainter:
 
         if completed < self.total:
             ratio = current - completed
-            self._paint(
-                canvas,
-                completed,
-                upto=int(len(self.points[completed]) * ratio)
-            )
+
+            # Rien à peindre tant que le trait en cours n'a pas commencé :
+            # sinon l'animation s'ouvre sur un point isolé.
+            if ratio > 0:
+                self._paint(
+                    canvas,
+                    completed,
+                    upto=int(len(self.points[completed]) * ratio)
+                )
 
         return canvas
 

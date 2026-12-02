@@ -1,0 +1,174 @@
+"""Rendu vidéo : erreurs et planification (sans encodage)."""
+
+from pathlib import Path
+
+import pytest
+
+import video_builder
+from video_builder import (
+    ExportError,
+    build_film,
+    plan_timeline,
+    safe_film_name,
+    total_frames,
+)
+
+
+def test_safe_film_name():
+    assert safe_film_name("Mon film") == "Mon_film"
+    assert safe_film_name("  ") == "skribo_film"
+    assert safe_film_name("a/b c") == "ab_c"
+
+
+def test_total_frames(sample_scene):
+    assert total_frames([sample_scene], 24) == 24
+
+
+def test_storyboard_vide(tmp_path):
+    with pytest.raises(ExportError):
+        build_film([], tmp_path / "x.mp4")
+
+
+def test_transition_inconnue(tmp_path, sample_scene):
+    with pytest.raises(ExportError):
+        build_film([sample_scene], tmp_path / "x.mp4", transition="zoom")
+
+
+def test_vitesse_invalide(tmp_path, sample_scene):
+    with pytest.raises(ExportError):
+        build_film([sample_scene], tmp_path / "x.mp4", speed=0)
+
+
+def test_vitesse_et_voix_off_incompatibles(tmp_path, sample_scene):
+    with pytest.raises(ExportError) as error:
+        build_film([sample_scene], tmp_path / "x.mp4", speed=2.0, voiceover=True)
+
+    assert "vitesse" in str(error.value).lower()
+
+
+def test_image_introuvable(tmp_path, sample_scene):
+    sample_scene["image"] = "assets/images/fantome.png"
+
+    with pytest.raises(ExportError) as error:
+        build_film([sample_scene], tmp_path / "x.mp4")
+
+    assert "introuvable" in str(error.value).lower()
+
+
+def test_image_sans_trait(tmp_path, sample_scene, workspace):
+    from PIL import Image
+
+    Image.new("RGB", (400, 400), "white").save("assets/images/blanche.png")
+    sample_scene["image"] = "assets/images/blanche.png"
+
+    with pytest.raises(ExportError) as error:
+        build_film([sample_scene], tmp_path / "x.mp4")
+
+    assert "aucun trait" in str(error.value).lower()
+
+
+def test_plan_timeline_rallonge_scene_courte(monkeypatch, sample_scene):
+    """Une narration plus longue que la scène ne doit jamais être coupée."""
+    monkeypatch.setattr(
+        video_builder,
+        "_scene_audio",
+        lambda scene, voiceover, lang: (3.0, Path("assets/audio/imports/x.mp3"))
+    )
+
+    durations, audios, adjustments = plan_timeline([sample_scene], voiceover=True)
+
+    assert durations == [3.25]
+    assert adjustments[0]["title"] == sample_scene["title"]
+    assert adjustments[0]["audio"] == 3.0
+
+
+def test_plan_timeline_sans_audio(monkeypatch, sample_scene):
+    monkeypatch.setattr(
+        video_builder,
+        "_scene_audio",
+        lambda scene, voiceover, lang: (0.0, None)
+    )
+
+    durations, audios, adjustments = plan_timeline([sample_scene], voiceover=False)
+
+    assert durations == [1.0]
+    assert adjustments == []
+
+
+def test_fondu_sortie_finit_sur_le_fond(workspace, sample_scene):
+    import numpy as np
+
+    from core.render import prepare_scene
+
+    sketch, strokes = prepare_scene(sample_scene["image"], (200, 200))
+
+    frames = list(
+        video_builder._scene_frames(
+            sketch, strokes, 1.0, 8, (200, 200),
+            True, 3, "Whiteboard", "", fade_out=2
+        )
+    )
+
+    assert (np.asarray(frames[-1]) == 255).all()
+
+
+def test_fondu_entree_commence_sur_le_fond(workspace, sample_scene):
+    import numpy as np
+
+    from core.render import prepare_scene
+
+    sketch, strokes = prepare_scene(sample_scene["image"], (200, 200))
+
+    frames = list(
+        video_builder._scene_frames(
+            sketch, strokes, 1.0, 8, (200, 200),
+            True, 3, "Whiteboard", "", fade_in=2
+        )
+    )
+
+    clair = np.asarray(frames[0]).mean()
+    normal = np.asarray(frames[-1]).mean()
+
+    assert clair > normal
+
+
+def test_caption_incrustee(workspace, sample_scene):
+    import numpy as np
+
+    from core.render import prepare_scene
+
+    sketch, strokes = prepare_scene(sample_scene["image"], (300, 300))
+
+    sans = list(
+        video_builder._scene_frames(
+            sketch, strokes, 1.0, 8, (300, 300),
+            True, 3, "Whiteboard", ""
+        )
+    )[-1]
+
+    avec = list(
+        video_builder._scene_frames(
+            sketch, strokes, 1.0, 8, (300, 300),
+            True, 3, "Whiteboard", "Un titre"
+        )
+    )[-1]
+
+    assert not np.array_equal(np.asarray(sans), np.asarray(avec))
+
+
+def test_style_utilise_a_l_export(workspace, sample_scene):
+    import numpy as np
+
+    from core.render import prepare_scene
+
+    sketch, strokes = prepare_scene(sample_scene["image"], (200, 200))
+
+    frame = list(
+        video_builder._scene_frames(
+            sketch, strokes, 1.0, 8, (200, 200),
+            True, 3, "Story", ""
+        )
+    )[-1]
+
+    # Le fond « Story » est crème, pas blanc.
+    assert tuple(np.asarray(frame)[0, 0]) == (255, 248, 240)

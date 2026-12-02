@@ -216,3 +216,40 @@ Deux manques : un créateur sans image n'avait rien à importer, et une voix off
 * Génération : scène créée avec assets/generated/une-idee-*.png, fichier présent.
 * Persistance : champ audio relu depuis le JSON (schéma v3).
 * Les 4 écrans sans exception ; 2 uploaders présents (image et audio).
+
+
+# DEVLOG — Suite de tests permanente
+
+## Date
+
+2 décembre 2026
+
+## Le constat
+
+Toutes les vérifications des étapes précédentes étaient des scripts jetables. Aucune régression ne pouvait être détectée automatiquement.
+
+## Réalisé
+
+* Dossier tests/ (9 fichiers, 138 tests) exécutable en une commande.
+* conftest.py : chaque test travaille dans un dossier temporaire isolé (assets copiés, projets et exports jetables). Les données réelles ne sont jamais touchées.
+* Étage unitaire : croquis, traits, peinture incrémentale, styles, texte, générateur, projets, voix.
+* Étage interface : les 4 écrans et les parcours complets (ajout, édition, suppression en deux clics, réorganisation, enregistrer sous, ouvrir, supprimer, générateur).
+* Étage export (marqueur slow) : MP4, pistes audio, vitesse, ajustement des durées.
+* Étage non-régression : un test par bug déjà rencontré (thème, widget Streamlit, encodage UTF-8, API dépréciée, trait partiel, cache d'aperçu).
+* pytest.ini (marqueurs slow et network), requirements-dev.txt, workflow GitHub Actions en deux jobs.
+* README réécrit : installation, lancement, tests, organisation, limites connues.
+* Correction trouvée par les tests : à progression 0, le moteur dessinait un point isolé (max(2, ...) sur un trait non commencé). L'animation démarre maintenant sur une image vide.
+
+## Vérifications
+
+* 138 tests passent en 35 s (134 rapides en 25 s, 4 exports en 8 s).
+* Contrôle par casse volontaire : thème modifié -> le test de non-régression échoue ; restauré -> tout repasse au vert.
+
+## Limites
+
+* Les tests ne jugent pas la qualité visuelle ni le rendu réel dans un navigateur.
+* Aucun test réseau par défaut : gTTS est simulé.
+
+## Anomalie constatée
+
+* docs/ROADMAP.md est un dossier vide, pas un fichier. À vérifier de ton côté.

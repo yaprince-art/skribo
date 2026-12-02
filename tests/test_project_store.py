@@ -1,0 +1,240 @@
+"""Projets : validation, sauvegarde, chargement, migration, fichiers."""
+
+import json
+from pathlib import Path
+
+import pytest
+
+from core.project_store import (
+    ProjectError,
+    available_images,
+    delete_project,
+    get_current_project,
+    list_projects,
+    load_last_project,
+    load_project,
+    normalize_scene,
+    normalize_scenes,
+    save_project,
+    set_current_project,
+    slugify,
+    store_audio,
+    store_upload,
+)
+
+
+def scenes(count=2):
+    return [
+        {
+            "id": index,
+            "title": f"Scène {index}",
+            "duration": 2,
+            "style": "Whiteboard",
+            "image": "assets/images/Nur.jpeg",
+        }
+        for index in range(1, count + 1)
+    ]
+
+
+# ------------------------------------------------------------------
+# Normalisation
+# ------------------------------------------------------------------
+
+def test_slugify():
+    assert slugify("Mon Film d'été") == "mon-film-d-ete"
+    assert slugify("   ") == "projet"
+    assert slugify("ÉTAPE 1") == "etape-1"
+
+
+def test_duree_bornee():
+    assert normalize_scene({"duration": 0.01})["duration"] == 0.5
+    assert normalize_scene({"duration": 99999})["duration"] == 600.0
+
+
+def test_duree_invalide():
+    assert normalize_scene({"duration": "abc"})["duration"] == 2.0
+
+
+def test_style_inconnu_remplace():
+    assert normalize_scene({"style": "Cyberpunk"})["style"] == "Whiteboard"
+
+
+def test_titre_vide_remplace():
+    assert normalize_scene({"title": "   "})["title"] == "Scène"
+
+
+def test_champs_optionnels_par_defaut():
+    scene = normalize_scene({"title": "A"})
+
+    assert scene["caption"] == ""
+    assert scene["narration"] == ""
+    assert scene["audio"] == ""
+
+
+def test_identifiants_uniques():
+    duplicated = [
+        {"id": 1, "title": "A"},
+        {"id": 1, "title": "B"},
+        {"id": 1, "title": "C"},
+    ]
+
+    ids = [scene["id"] for scene in normalize_scenes(duplicated)]
+
+    assert len(set(ids)) == 3
+
+
+# ------------------------------------------------------------------
+# Sauvegarde / chargement
+# ------------------------------------------------------------------
+
+def test_aller_retour(workspace):
+    saved = save_project("Mon film", scenes(3))
+
+    assert saved["slug"] == "mon-film"
+
+    loaded = load_project("mon-film")
+
+    assert loaded["name"] == "Mon film"
+    assert len(loaded["scenes"]) == 3
+    assert loaded["transition"] == "cut"
+
+
+def test_transition_enregistree(workspace):
+    save_project("Avec fondu", scenes(), transition="fade")
+
+    assert load_project("avec-fondu")["transition"] == "fade"
+
+
+def test_transition_inconnue_retombe_sur_cut(workspace):
+    save_project("Bizarre", scenes(), transition="zoom")
+
+    assert load_project("bizarre")["transition"] == "cut"
+
+
+def test_sauvegarde_sans_scene_refusee(workspace):
+    with pytest.raises(ProjectError):
+        save_project("Vide", [])
+
+
+def test_projet_inexistant(workspace):
+    with pytest.raises(ProjectError):
+        load_project("absent")
+
+
+def test_projet_corrompu(workspace):
+    Path("projects").mkdir(exist_ok=True)
+    Path("projects/casse.json").write_text("{ pas du json", encoding="utf-8")
+
+    with pytest.raises(ProjectError):
+        load_project("casse")
+
+
+def test_migration_depuis_v1(workspace):
+    """Un ancien projet (sans caption, narration, audio, transition) doit se charger."""
+    Path("projects").mkdir(exist_ok=True)
+    Path("projects/ancien.json").write_text(
+        json.dumps({
+            "version": 1,
+            "name": "Ancien",
+            "slug": "ancien",
+            "updated_at": "2026-01-01T10:00:00",
+            "scenes": [
+                {"id": 1, "title": "Vieille scène", "duration": 3,
+                 "style": "Story", "image": "assets/images/Nur.jpeg"}
+            ],
+        }),
+        encoding="utf-8"
+    )
+
+    project = load_project("ancien")
+
+    assert project["transition"] == "cut"
+    assert project["scenes"][0]["caption"] == ""
+    assert project["scenes"][0]["narration"] == ""
+    assert project["scenes"][0]["audio"] == ""
+    assert project["scenes"][0]["style"] == "Story"
+
+
+def test_liste_triee_par_date(workspace):
+    save_project("Premier", scenes())
+    save_project("Second", scenes())
+
+    projects = list_projects()
+
+    assert {project["slug"] for project in projects} == {"premier", "second"}
+
+
+def test_suppression(workspace):
+    save_project("À supprimer", scenes())
+
+    assert delete_project("a-supprimer") is True
+    assert delete_project("a-supprimer") is False
+    assert load_last_project() is None
+
+
+def test_dernier_projet_ouvert(workspace):
+    save_project("Un", scenes())
+    save_project("Deux", scenes())
+    set_current_project("un")
+
+    assert get_current_project() == "un"
+    assert load_last_project()["name"] == "Un"
+
+
+def test_marqueur_obsolete(workspace):
+    """Le marqueur pointe sur un projet supprimé : on retombe sur un autre."""
+    save_project("Vivant", scenes())
+    Path("projects/.current").write_text("disparu", encoding="utf-8")
+
+    project = load_last_project()
+
+    assert project is not None
+    assert project["name"] == "Vivant"
+
+
+# ------------------------------------------------------------------
+# Fichiers importés
+# ------------------------------------------------------------------
+
+def test_upload_image_dedoublonne(workspace):
+    data = (Path("assets/images/Nur.jpeg")).read_bytes()
+
+    first = store_upload(data, "photo.png")
+    second = store_upload(data, "photo.png")
+
+    assert first == second
+    assert first.startswith("assets/uploads/")
+    assert len(list(Path("assets/uploads").iterdir())) == 1
+
+
+def test_upload_image_format_refuse(workspace):
+    with pytest.raises(ProjectError):
+        store_upload(b"du texte", "notes.txt")
+
+
+def test_upload_image_vide(workspace):
+    with pytest.raises(ProjectError):
+        store_upload(b"", "photo.png")
+
+
+def test_upload_audio_dedoublonne(workspace):
+    first = store_audio(b"faux mp3", "voix.mp3")
+    second = store_audio(b"faux mp3", "voix.mp3")
+
+    assert first == second
+    assert first.startswith("assets/audio/imports/")
+
+
+def test_upload_audio_format_refuse(workspace):
+    with pytest.raises(ProjectError):
+        store_audio(b"data", "image.png")
+
+
+def test_images_disponibles(workspace):
+    from core.generator import generate_image, save_generated
+
+    generated = save_generated(generate_image(text="Test"), "test-image")
+    images = available_images()
+
+    assert "assets/images/Nur.jpeg" in images
+    assert generated in images

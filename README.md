@@ -1,0 +1,96 @@
+# SKRIBO
+
+Transformer une image — ou une simple idée — en vidéo d'animation
+« whiteboard » : le dessin prend vie trait par trait, guidé par une main,
+scène par scène.
+
+> Un trait. Une scène. Une histoire.
+
+## Ce que fait SKRIBO
+
+- Convertit une image en croquis, détecte les traits et les trie par priorité.
+- Anime le tracé avec une main synchronisée, dans 4 styles visuels.
+- Compose un storyboard (scènes, durées, titres incrustés, réglages).
+- Exporte un film **MP4** avec transitions, vitesse et **voix off**.
+- Génère des visuels si l'on n'a pas d'image à importer.
+- Enregistre les projets : rien ne se perd au rechargement.
+
+## Installation
+
+```powershell
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+## Lancer l'application
+
+```powershell
+.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+Puis ouvrir <http://localhost:8501>.
+
+**À lancer depuis la racine du projet** : les images, les projets et les
+exports sont référencés par des chemins relatifs.
+
+## Tester
+
+```powershell
+# Suite rapide (~25 s) : unitaires, projets, interface, non-régression
+.venv\Scripts\python.exe -m pytest -m "not slow" -q
+
+# Suite complète, encodage vidéo compris (~35 s)
+.venv\Scripts\python.exe -m pytest -q
+
+# Cibler un domaine
+.venv\Scripts\python.exe -m pytest tests\test_ui.py -q
+```
+
+Les tests d'export portent le marqueur `slow` ; ceux qui exigent Internet
+porteraient `network`. La CI (`.github/workflows/tests.yml`) exécute les
+deux suites à chaque push.
+
+## Organisation
+
+```
+app.py                 Studio : storyboard, aperçu, export
+video_builder.py       Rendu MP4 (transitions, titres, vitesse, audio)
+core/
+  sketch.py            Image -> croquis (Canny)
+  stroke_composer.py   Détection et tri des traits
+  render.py            Peinture incrémentale et styles
+  hand.py              Main animée (cache)
+  playback.py          Cache des images d'aperçu
+  project_store.py     Projets JSON, images et sons importés
+  generator.py         Génération de visuels (texte + pictogrammes)
+  text.py              Titres incrustés
+  voice.py             Voix off gTTS
+  scenes.py            Storyboard par défaut
+pages/                 Laboratoires (Stroke Lab, Live Draw, Timeline)
+tests/                 Suite pytest
+docs/                  Vision, architecture, devlog
+```
+
+## Données locales
+
+| Dossier | Contenu | Versionné |
+|---|---|---|
+| `projects/` | Projets JSON | non |
+| `assets/uploads/` | Images importées | non |
+| `assets/generated/` | Visuels générés | non |
+| `assets/audio/` | Voix off (cache gTTS et imports) | non |
+| `output/` | Films MP4 exportés | non |
+
+## Prérequis
+
+- Python 3.14
+- FFmpeg (fourni par `imageio-ffmpeg`)
+- Internet pour la synthèse vocale gTTS (facultatif)
+
+## Limites connues
+
+- La première lecture d'une scène coûte ~1,5 s de préparation (cache), puis
+  les relectures sont instantanées.
+- Un export dure environ deux fois la durée du film.
+- La voix off gTTS nécessite une connexion ; une voix importée n'en a pas besoin.
+- La génération d'images est vectorielle (texte + pictogrammes), pas d'IA.
