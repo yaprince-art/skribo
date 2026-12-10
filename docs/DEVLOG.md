@@ -308,3 +308,28 @@ Cause : opencv-python (variante GUI) exige libGL.so.1, absent des conteneurs Lin
 
 * import cv2 fonctionne en headless 5.1.0.
 * 143 tests passent avec cette variante, y compris les exports MP4 (Canny, contours, polylines).
+
+
+# DEVLOG — Correctif : packages.txt invalide
+
+## Date
+
+10 décembre 2026
+
+## Le problème
+
+Le rebuild a échoué avec « xargs: unmatched single quote », puis une série de
+« Unable to locate package Paquets / système / n'ont ». Streamlit passe chaque
+mot de packages.txt à apt-get : les commentaires français (apostrophes, accents)
+ont été traités comme des noms de paquets.
+
+## Réalisé
+
+* packages.txt supprimé : opencv-python-headless n'a besoin d'aucun paquet système.
+* requirements.txt : commentaire en ASCII, sans apostrophe ni accent.
+* deploy.md : ligne de dépannage ajoutée sur ce piège.
+
+## Leçon
+
+packages.txt ne doit contenir que des noms de paquets, une ligne par paquet,
+sans commentaire ni caractère spécial.

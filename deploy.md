@@ -148,7 +148,8 @@ ne sert à rien.
 
 | Symptôme | Cause probable |
 |---|---|
-| `ImportError` sur `import cv2` | OpenCV « GUI » sans `libGL`. Le projet utilise `opencv-python-headless` et `packages.txt` installe `libgl1` + `libglib2.0-0`. |
+| `ImportError` sur `import cv2` | ancienne variante GUI d'OpenCV. Le projet utilise `opencv-python-headless`, qui n'exige pas `libGL`. |
+| `xargs: unmatched single quote` au build | `packages.txt` contient autre chose que des noms de paquets (commentaires, accents, apostrophes). Il n'y en a pas ici, volontairement. |
 | `ffmpeg not found` | image construite sans `ffmpeg`. Le Dockerfile l'installe ; sinon `apt install ffmpeg`. |
 | Les projets disparaissent | `SKRIBO_DATA_DIR` absent, ou disque non monté. |
 | `Permission denied` sur `/data` | l'utilisateur du conteneur n'écrit pas sur le volume. |

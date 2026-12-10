@@ -1,4 +1,0 @@
-# Paquets système installés par Streamlit Community Cloud.
-# Certains serveurs Linux n'ont ni libGL ni glib : OpenCV en a besoin.
-libgl1
-libglib2.0-0
