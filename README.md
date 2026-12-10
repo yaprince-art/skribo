@@ -50,6 +50,23 @@ Les tests d'export portent le marqueur `slow` ; ceux qui exigent Internet
 porteraient `network`. La CI (`.github/workflows/tests.yml`) exécute les
 deux suites à chaque push.
 
+## Déployer
+
+Voir [deploy.md](deploy.md) : Streamlit Community Cloud (gratuit, données
+éphémères), Render (disque persistant, ~7 $/mois) ou VPS.
+
+Le code est identique dans les trois cas : seule la variable
+`SKRIBO_DATA_DIR` change l'emplacement des données.
+
+```powershell
+# mode production local : données hors du dossier du code
+$env:SKRIBO_DATA_DIR="D:\skribo-data"
+.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+Une image Docker est fournie (`Dockerfile`, écoute sur `$PORT`, health
+check sur `/_stcore/health`).
+
 ## Organisation
 
 ```
@@ -72,6 +89,9 @@ docs/                  Vision, architecture, devlog
 ```
 
 ## Données locales
+
+Tous ces dossiers peuvent être déplacés d'un bloc grâce à `SKRIBO_DATA_DIR`
+(voir [deploy.md](deploy.md)).
 
 | Dossier | Contenu | Versionné |
 |---|---|---|

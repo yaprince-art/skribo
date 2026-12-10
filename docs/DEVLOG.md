@@ -253,3 +253,34 @@ Toutes les vérifications des étapes précédentes étaient des scripts jetable
 ## Anomalie constatée
 
 * docs/ROADMAP.md est un dossier vide, pas un fichier. À vérifier de ton côté.
+
+
+# DEVLOG — Socle de déploiement
+
+## Date
+
+10 décembre 2026
+
+## Le constat
+
+Le code fonctionnait, mais les projets vivaient dans des chemins relatifs : sur un serveur à disque éphémère, tout disparaissait au redémarrage. Aucune image Docker, aucun guide de déploiement.
+
+## Réalisé
+
+* core/paths.py : emplacements centralisés. Les assets statiques (logo, main) restent avec le code ; les données utilisateur suivent SKRIBO_DATA_DIR (disque persistant en production). Sans variable, le comportement local et les tests sont inchangés.
+* Branchement de project_store, generator, voice, video_builder et app.py sur ces chemins.
+* Sidebar : indique si le stockage est persistant ou non.
+* Dockerfile (python:3.14-slim + ffmpeg, utilisateur /data, health check, port via ) et .dockerignore.
+* deploy.md : Streamlit Community Cloud, Render avec disque, VPS avec Nginx, sauvegardes, dépannage.
+* Nettoyage : audio_generator.py (0 octet, jamais importé) supprimé.
+* tests/test_paths.py : 5 tests qui vérifient le comportement relatif et la surcharge par SKRIBO_DATA_DIR.
+
+## Vérifications
+
+* 143 tests passent (dont 5 nouveaux).
+* Démarrage réel avec SKRIBO_DATA_DIR : health 200 ok, projet écrit sur le disque cible, .current correct.
+* Limite : Docker n'est pas installé sur le poste, l'image n'a donc pas été construite localement. À valider au premier déploiement.
+
+## Note
+
+core/animation.py (GIF, J2) et core/timeline.py (modèle cible) ne sont importés nulle part : vestiges conservés, sans impact.

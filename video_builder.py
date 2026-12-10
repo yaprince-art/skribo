@@ -20,6 +20,7 @@ from pathlib import Path
 from PIL import Image
 
 from core.hand import get_current_tip, hand_size_for, overlay_hand
+from core.paths import TEMP_DIR
 from core.render import frame_count, painter_for, prepare_scene, style_look
 from core.text import draw_caption
 from core.voice import VoiceError, audio_duration, narration_duration
@@ -256,7 +257,7 @@ def build_film(
 
     fade_frames = max(2, int(fps * FADE_SECONDS)) if transition == "fade" else 0
 
-    base_temp = Path(temp_dir) if temp_dir else Path("temp")
+    base_temp = Path(temp_dir) if temp_dir else TEMP_DIR
     base_temp.mkdir(parents=True, exist_ok=True)
     working_dir = Path(tempfile.mkdtemp(prefix="skribo_export_", dir=str(base_temp)))
 

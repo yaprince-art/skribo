@@ -17,14 +17,18 @@ import unicodedata
 from datetime import datetime
 from pathlib import Path
 
+from core.paths import (
+    AUDIO_IMPORTS_DIR,
+    GENERATED_DIR,
+    PROJECTS_DIR,
+    STATIC_IMAGES,
+    UPLOADS_DIR,
+)
 from core.scenes import STYLES
 
 
-PROJECTS_DIR = Path("projects")
-IMAGES_DIR = Path("assets/images")
-UPLOADS_DIR = Path("assets/uploads")
-GENERATED_DIR = Path("assets/generated")
-AUDIO_DIR = Path("assets/audio/imports")
+IMAGES_DIR = STATIC_IMAGES
+AUDIO_DIR = AUDIO_IMPORTS_DIR
 CURRENT_MARKER = ".current"
 
 SCHEMA_VERSION = 3

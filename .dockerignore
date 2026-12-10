@@ -1,0 +1,20 @@
+.git
+.github
+.venv
+venv
+__pycache__
+*.pyc
+.pytest_cache
+.vscode
+
+# Données locales : elles ne doivent jamais entrer dans l'image.
+projects
+output
+temp
+assets/uploads
+assets/generated
+assets/audio
+
+# Documentation et tests : inutiles au runtime.
+docs
+tests

@@ -17,10 +17,9 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
+from core.paths import GENERATED_DIR
 from core.text import load_font, wrap_text
 
-
-GENERATED_DIR = Path("assets/generated")
 
 FORMATS = {
     "Paysage 16:9": (1280, 720),

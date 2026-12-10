@@ -14,6 +14,7 @@ from core.generator import (
     generate_image,
     save_generated,
 )
+from core.paths import OUTPUT_DIR, describe
 from core.project_store import (
     ProjectError,
     available_images,
@@ -205,6 +206,11 @@ with st.sidebar:
             else "pas encore sauvegardé"
         )
     )
+
+    if describe()["persistant"]:
+        st.caption("💾 Stockage persistant")
+    else:
+        st.caption("💾 Stockage local (non persistant)")
 
     if st.session_state.project_notice:
         st.info(st.session_state.project_notice)
@@ -633,7 +639,7 @@ launch_export = st.button(
 
 if launch_export:
     film_name = safe_film_name(export_name)
-    target = Path("output") / f"{film_name}.mp4"
+    target = OUTPUT_DIR / f"{film_name}.mp4"
 
     speed = export_speed if not export_voiceover else 1.0
 

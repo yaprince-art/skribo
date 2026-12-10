@@ -10,7 +10,10 @@ import hashlib
 from pathlib import Path
 
 
-AUDIO_DIR = Path("assets/audio")
+from core.paths import AUDIO_CACHE_DIR
+
+
+AUDIO_DIR = AUDIO_CACHE_DIR
 DEFAULT_LANG = "fr"
 
 
