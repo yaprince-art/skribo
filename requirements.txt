@@ -1,5 +1,7 @@
 streamlit
-opencv-python
+# Variante « headless » : la version GUI d'OpenCV exige libGL.so.1,
+# absente des conteneurs Linux (Streamlit Cloud, Docker).
+opencv-python-headless
 Pillow
 numpy
 moviepy

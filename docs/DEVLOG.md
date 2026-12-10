@@ -284,3 +284,27 @@ Le code fonctionnait, mais les projets vivaient dans des chemins relatifs : sur 
 ## Note
 
 core/animation.py (GIF, J2) et core/timeline.py (modèle cible) ne sont importés nulle part : vestiges conservés, sans impact.
+
+
+# DEVLOG — Correctif de déploiement : OpenCV headless
+
+## Date
+
+10 décembre 2026
+
+## Le problème
+
+Premier déploiement sur Streamlit Community Cloud : ImportError à import cv2.
+Cause : opencv-python (variante GUI) exige libGL.so.1, absent des conteneurs Linux headless.
+
+## Réalisé
+
+* requirements.txt : opencv-python remplacé par opencv-python-headless (même API, sans dépendance graphique).
+* packages.txt : libgl1 et libglib2.0-0 installés par la plateforme, en filet de sécurité.
+* Dockerfile : mêmes paquets système ajoutés, pour que l'image reste alignée.
+* deploy.md : ligne de dépannage ajoutée.
+
+## Vérifications
+
+* import cv2 fonctionne en headless 5.1.0.
+* 143 tests passent avec cette variante, y compris les exports MP4 (Canny, contours, polylines).

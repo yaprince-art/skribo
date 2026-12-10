@@ -9,9 +9,10 @@ ENV PYTHONUNBUFFERED=1 \
     STREAMLIT_SERVER_ADDRESS=0.0.0.0 \
     STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
 
-# ffmpeg est requis par MoviePy pour l'encodage vidéo et l'audio.
+# ffmpeg : encodage vidéo et audio.
+# libgl1 / libglib2.0-0 : dépendances d'OpenCV sur une image Debian minimale.
 RUN apt-get update \
-    && apt-get install -y --no-install-recommends ffmpeg \
+    && apt-get install -y --no-install-recommends ffmpeg libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
