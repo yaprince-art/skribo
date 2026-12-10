@@ -8,6 +8,16 @@ __pycache__/
 
 # Variables d'environnement
 .env
+.env.*
+
+# Secrets locaux : Streamlit lit .streamlit/secrets.toml, jamais versionné
+.streamlit/secrets.toml
+*.pem
+*.key
+
+# Fichiers de credentials
+credentials.json
+service-account*.json
 
 # Dossiers temporaires
 temp/
