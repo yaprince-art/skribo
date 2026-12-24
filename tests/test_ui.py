@@ -26,6 +26,28 @@ def _seed_upload():
     )
 
 
+
+def _app_with_scenes(count=3):
+    """Lance l'app avec un storyboard de count scènes."""
+    at = run_app()
+    at.session_state["scenes"] = [
+        {
+            "id": index,
+            "title": f"Scène {index}",
+            "duration": 2.0,
+            "style": "Whiteboard",
+            "image": "assets/images/Nur.jpeg",
+            "caption": "",
+            "audio": "",
+            "audio_start": 0.0,
+            "audio_end": None,
+        }
+        for index in range(1, count + 1)
+    ]
+    at.session_state["selected_scene_id"] = 1
+    return at.run()
+
+
 def test_ecran_se_lance(workspace):
     at = run_app()
 
@@ -40,7 +62,7 @@ def test_trois_onglets(workspace):
 
 def test_ajout_de_scene_depuis_labo(workspace):
     _seed_upload()
-    at = run_app()
+    at = _app_with_scenes()
 
     next(t for t in at.text_input if (t.key or "") == "labo_title").set_value("Ma scène")
     at = _submit(at, "labo_add_scene_form").click().run()
@@ -52,7 +74,7 @@ def test_ajout_de_scene_depuis_labo(workspace):
 
 def test_ajout_de_scene_depuis_scenes(workspace):
     _seed_upload()
-    at = run_app()
+    at = _app_with_scenes()
 
     next(t for t in at.text_input if (t.key or "") == "scenes_title").set_value("Autre scène")
     at = _submit(at, "scenes_add_scene_form").click().run()
@@ -62,7 +84,7 @@ def test_ajout_de_scene_depuis_scenes(workspace):
 
 
 def test_ajout_sans_titre_refuse(workspace):
-    at = run_app()
+    at = _app_with_scenes()
 
     next(t for t in at.text_input if (t.key or "") == "labo_title").set_value("   ")
     at = _submit(at, "labo_add_scene_form").click().run()
@@ -72,7 +94,7 @@ def test_ajout_sans_titre_refuse(workspace):
 
 
 def test_modification_de_scene(workspace):
-    at = run_app()
+    at = _app_with_scenes()
 
     at = next(b for b in at.button if b.key == "edit_scene_1").click().run()
     next(t for t in at.text_input if (t.key or "") == "edit_title").set_value("Titre changé")
@@ -86,7 +108,7 @@ def test_modification_de_scene(workspace):
 
 
 def test_reorganisation(workspace):
-    at = run_app()
+    at = _app_with_scenes()
 
     avant = [scene["title"] for scene in at.session_state["scenes"]]
     at = next(b for b in at.button if b.key == "move_right_1").click().run()
@@ -98,7 +120,7 @@ def test_reorganisation(workspace):
 
 
 def test_suppression_demande_deux_clics(workspace):
-    at = run_app()
+    at = _app_with_scenes()
 
     at = next(b for b in at.button if b.key == "delete_warn_3").click().run()
 
@@ -111,7 +133,7 @@ def test_suppression_demande_deux_clics(workspace):
 
 
 def test_derniere_scene_non_supprimable(workspace):
-    at = run_app()
+    at = _app_with_scenes()
 
     at.session_state["scenes"] = at.session_state["scenes"][:1]
     at = at.run()
@@ -124,7 +146,7 @@ def test_derniere_scene_non_supprimable(workspace):
 
 
 def test_enregistrer_sous(workspace):
-    at = run_app()
+    at = _app_with_scenes()
 
     next(t for t in at.text_input if t.label == "Nom du projet").set_value("Film B")
     at = next(b for b in at.button if "Enregistrer sous ce nom" in b.label).click().run()
@@ -134,7 +156,7 @@ def test_enregistrer_sous(workspace):
 
 
 def test_ouverture_d_un_projet(workspace):
-    at = run_app()
+    at = _app_with_scenes()
 
     at = next(b for b in at.button if "Enregistrer maintenant" in b.label).click().run()
 
@@ -154,7 +176,7 @@ def test_ouverture_d_un_projet(workspace):
 
 
 def test_generateur_cree_une_scene(workspace):
-    at = run_app()
+    at = _app_with_scenes()
 
     next(t for t in at.text_input if (t.key or "") == "gen_text").set_value("Une idée")
     at = at.run()
@@ -180,7 +202,7 @@ def test_previsualisation_affiche_le_visuel(workspace):
 
 def test_suppression_projet_sans_erreur_de_widget(workspace):
     """Régression : StreamlitWidgetAlreadyInstantiatedError à la suppression."""
-    at = run_app()
+    at = _app_with_scenes()
 
     at = next(b for b in at.button if "Enregistrer maintenant" in b.label).click().run()
     assert Path("projects/mon-film.json").exists()
@@ -194,7 +216,7 @@ def test_suppression_projet_sans_erreur_de_widget(workspace):
 
 
 def test_transition_persistee(workspace):
-    at = run_app()
+    at = _app_with_scenes()
 
     next(
         s for s in at.selectbox if s.label == "Transition entre les scènes"
@@ -218,7 +240,7 @@ def test_la_voix_se_repartit_sur_les_scenes(workspace, tmp_path):
     """Le découpage séquentiel s'applique tout seul, sans bouton « Répartir »."""
     audio = make_audio(tmp_path / "voix.mp3", seconds=1.8)
 
-    at = run_app()
+    at = _app_with_scenes()
     at = _with_voice(at, audio, [0.6, 1.2])
 
     scenes = at.session_state["scenes"]
@@ -240,7 +262,7 @@ def test_la_voix_se_repartit_sur_les_scenes(workspace, tmp_path):
 def test_selectionner_une_scene_et_deplacer_sa_fin(workspace, tmp_path):
     audio = make_audio(tmp_path / "voix.mp3", seconds=3.0)
 
-    at = run_app()
+    at = _app_with_scenes()
     at = _with_voice(at, audio, [1.0, 2.0])
 
     # La scène 1 est sélectionnée par défaut ; on passe à la scène 2.
@@ -262,7 +284,7 @@ def test_selectionner_une_scene_et_deplacer_sa_fin(workspace, tmp_path):
 def test_ajuster_duree_a_la_voix(workspace, tmp_path):
     audio = make_audio(tmp_path / "voix.mp3", seconds=1.0)
 
-    at = run_app()
+    at = _app_with_scenes()
     at.session_state["scenes"][0]["audio"] = str(audio)
     at.session_state["scenes"][0]["audio_start"] = 0.0
     at.session_state["scenes"][0]["audio_end"] = 1.0
@@ -279,7 +301,7 @@ def test_ajuster_duree_a_la_voix(workspace, tmp_path):
 
 @pytest.mark.slow
 def test_realisateur_genere_le_film(workspace):
-    at = run_app()
+    at = _app_with_scenes()
 
     at.session_state["scenes"] = [at.session_state["scenes"][0]]
     at.session_state["scenes"][0]["duration"] = 0.5
@@ -292,3 +314,34 @@ def test_realisateur_genere_le_film(workspace):
     assert at.exception == []
     assert resultat is not None
     assert Path(resultat["path"]).exists()
+
+
+def test_depart_sans_projet_est_vide(workspace):
+    at = run_app()
+
+    assert at.exception == []
+    assert at.session_state["scenes"] == []
+
+
+def test_nouveau_projet_est_vide(workspace):
+    at = _app_with_scenes()
+    assert len(at.session_state["scenes"]) == 3
+
+    at = next(b for b in at.button if "Nouveau projet" in b.label).click().run()
+
+    assert at.exception == []
+    assert at.session_state["scenes"] == []
+    assert at.session_state["voice"] == {"audio": "", "cuts": []}
+
+
+def test_supprimer_le_projet_courant_vide_le_storyboard(workspace):
+    at = _app_with_scenes()
+    at = next(b for b in at.button if "Enregistrer maintenant" in b.label).click().run()
+    assert Path("projects/mon-film.json").exists()
+
+    at = next(b for b in at.button if "Supprimer ce projet" in b.label).click().run()
+    at = next(b for b in at.button if "Confirmer la suppression" in b.label).click().run()
+
+    assert at.exception == []
+    assert at.session_state["scenes"] == []
+    assert not Path("projects/mon-film.json").exists()

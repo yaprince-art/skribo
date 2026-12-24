@@ -432,3 +432,34 @@ la main en progress x nombre de points. Un trait de 850 points et un trait de
 * 155 tests passent (149 rapides + 6 lents).
 * Sur le vrai projet local (2 scènes, voix 54,9 s, coupe 27,6 s) : au chargement,
   scène 1 -> 0..27,6 s, scène 2 -> 27,6..54,85 s.
+
+
+# DEVLOG — Nouveau projet vide (plus de scènes de démo)
+
+## Date
+
+24 décembre 2026
+
+## Le retour
+
+Après suppression du projet, « Nouveau projet » réaffiche les 3 scènes de démonstration (Nur.jpeg).
+
+## La cause
+
+Nouveau projet recopiait DEFAULT_SCENES (storyboard de démo) et le démarrage sans projet aussi.
+
+## Réalisé
+
+* Nouveau projet : storyboard vide (0 scène), voix vidée, uploaders vidés.
+* Démarrage sans projet enregistré : storyboard vide également.
+* Suppression du projet courant : la session repart sur un storyboard vide (au lieu de garder les scènes en mémoire, qui auraient recréé le fichier à la prochaine modification).
+* start_blank_project() centralise la remise à zéro (scènes, voix, uploaders, sélection).
+* core/scenes.py : SCENES (storyboard de démo) supprimé, il ne reste que STYLES.
+
+## Vérifications
+
+* 158 tests passent (152 rapides + 6 lents), dont 3 nouveaux :
+  - démarrage sans projet = 0 scène,
+  - Nouveau projet = 0 scène,
+  - supprimer le projet courant vide le storyboard.
+* Sur l'état local (projet supprimé) : l'app démarre, 0 scène, aucune exception.

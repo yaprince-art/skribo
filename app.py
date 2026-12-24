@@ -6,7 +6,6 @@ Trois onglets seulement :
   3. Réalisateur — lire le film complet (avec son) et l'exporter
 """
 
-import copy
 import json
 from pathlib import Path
 
@@ -41,7 +40,6 @@ from core.project_store import (
     store_audio,
     store_upload,
 )
-from core.scenes import SCENES as DEFAULT_SCENES
 from core.scenes import STYLES
 from video_builder import ExportError, build_film, safe_film_name
 
@@ -78,7 +76,8 @@ if "scenes" not in st.session_state:
         st.session_state.voice = loaded_project.get("voice", {"audio": "", "cuts": []})
         st.session_state.project_notice = f"Projet « {loaded_project['name']} » rechargé."
     else:
-        st.session_state.scenes = copy.deepcopy(DEFAULT_SCENES)
+        # Aucun projet enregistré : on démarre sur un storyboard vide.
+        st.session_state.scenes = []
         st.session_state.project_name = "Mon film"
         st.session_state.project_slug = None
         st.session_state.project_saved_at = None
@@ -340,6 +339,27 @@ def play_segment(source, start, end, label):
             st.audio(str(destination))
 
 
+def start_blank_project(name):
+    """Réinitialise la session sur un projet vide : aucune scène, aucune voix."""
+    st.session_state.scenes = []
+    st.session_state.project_name = name
+    st.session_state.project_slug = None
+    st.session_state.project_saved_at = None
+    st.session_state.project_transition = "cut"
+    st.session_state.voice = {"audio": "", "cuts": []}
+    st.session_state.editing_scene_id = None
+    st.session_state.export_result = None
+    st.session_state.export_signature = None
+    st.session_state.selected_scene_id = None
+
+    # Les uploaders gardent leurs fichiers en session : on les vide pour que
+    # le nouveau projet ne les reprenne pas automatiquement.
+    for key in ("studio_upload", "labo_voice_upload"):
+        st.session_state.pop(key, None)
+
+    st.session_state["imported_uploads"] = set()
+
+
 # ============================================================
 # BARRE LATÉRALE — PROJET
 # ============================================================
@@ -445,8 +465,9 @@ with st.sidebar:
                     st.session_state.pop("open_project_choice", None)
 
                     if st.session_state.project_slug == labels[choice]:
-                        st.session_state.project_slug = None
-                        st.session_state.project_saved_at = None
+                        # Le projet courant vient d'être supprimé : on repart
+                        # d'un storyboard vide, sans recréer de fichier.
+                        start_blank_project(st.session_state.project_name)
 
                     st.session_state.project_notice = (
                         f"Projet « {choice.split(' — ')[0]} » supprimé."
@@ -467,17 +488,10 @@ with st.sidebar:
             name = f"Mon film {counter}"
             counter += 1
 
-        st.session_state.scenes = copy.deepcopy(DEFAULT_SCENES)
-        st.session_state.project_name = name
-        st.session_state.project_slug = None
-        st.session_state.project_saved_at = None
-        st.session_state.project_transition = "cut"
-        st.session_state.voice = {"audio": "", "cuts": []}
-        st.session_state.editing_scene_id = None
-        st.session_state.export_result = None
-        st.session_state.export_signature = None
+        start_blank_project(name)
+
         st.session_state.project_notice = (
-            "Nouveau projet : les modifications seront enregistrées automatiquement."
+            "Nouveau projet vide : importez des images dans l'onglet 🎨 Labo."
         )
         st.rerun()
 
