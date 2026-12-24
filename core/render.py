@@ -33,6 +33,8 @@ STYLE_LOOKS = {
         "background": (255, 255, 255),
         "ink": (120, 88, 245),
         "colors": None,
+        # Chaque trait prend la couleur de l'image source autour de lui.
+        "from_image": True,
     },
     "Story": {
         "background": (255, 248, 240),
@@ -75,11 +77,70 @@ def load_image(path):
         return image.convert("RGB")
 
 
+def sample_stroke_colors(strokes, image, size):
+    """Couleur dominante du voisinage de chaque trait, prise dans l'image source.
+
+    Sert au style « Whiteboard Couleur » : le contour d'un t-shirt jaune est
+    peint en jaune, celui des cheveux en brun, etc. On ignore le fond clair
+    pour ne pas choisir le blanc autour de l'objet.
+    """
+    source = image.convert("RGB").resize(size, Image.LANCZOS)
+    array = np.asarray(source, dtype=np.uint8)
+    height, width = array.shape[:2]
+
+    colors = []
+
+    for stroke in strokes:
+        points = np.asarray(stroke.get("points") or [], dtype=np.int32)
+
+        if points.size == 0:
+            colors.append(None)
+            continue
+
+        step = max(1, len(points) // 300)
+        points = points[::step]
+
+        xs = np.clip(points[:, 0], 0, width - 1)
+        ys = np.clip(points[:, 1], 0, height - 1)
+
+        samples = []
+
+        for dy in (-1, 0, 1):
+            for dx in (-1, 0, 1):
+                samples.append(array[
+                    np.clip(ys + dy, 0, height - 1),
+                    np.clip(xs + dx, 0, width - 1)
+                ])
+
+        pixels = np.concatenate(samples, axis=0).astype(np.int32)
+        brightness = pixels.mean(axis=1)
+
+        # On écarte le fond clair (blanc, crème) pour prendre la couleur de
+        # l'objet. 215 garde assez de couleurs vives tout en évitant le
+        # beige très pâle des zones peu contrastées.
+        kept = pixels[brightness < 215]
+
+        if len(kept) < 3:
+            kept = pixels
+
+        quantized = kept // 32
+        keys = quantized[:, 0] * 10000 + quantized[:, 1] * 100 + quantized[:, 2]
+
+        values, counts = np.unique(keys, return_counts=True)
+        key = values[counts.argmax()]
+
+        color = kept[keys == key].mean(axis=0).round().astype(int)
+        colors.append(tuple(int(value) for value in color))
+
+    return colors
+
+
 def prepare_scene(image, size):
     """Croquis et traits d'une scène, à la résolution de sortie.
 
     `image` est un chemin ou une image PIL.
-    Retourne (croquis PIL, liste de traits).
+    Retourne (croquis PIL, liste de traits). Chaque trait porte aussi une
+    clé « color » : la couleur de l'image source autour de ce trait.
     """
     if isinstance(image, (str, Path)):
         image = load_image(image)
@@ -92,6 +153,11 @@ def prepare_scene(image, size):
         sketch = sketch.resize((width, height), Image.LANCZOS)
 
     strokes = extract_strokes(sketch)
+
+    palette = sample_stroke_colors(strokes, image, (width, height))
+
+    for stroke, color in zip(strokes, palette):
+        stroke["color"] = color
 
     return sketch, strokes
 
@@ -111,7 +177,8 @@ class StrokePainter:
         thickness=2,
         background=(255, 255, 255),
         ink=(0, 0, 0),
-        colors=None
+        colors=None,
+        stroke_colors=None
     ):
         self.width = width
         self.height = height
@@ -130,13 +197,20 @@ class StrokePainter:
         self.background = tuple(background)
         self.ink = tuple(ink)
         self.colors = colors
+        self.stroke_colors = stroke_colors
 
         self.base = np.full((height, width, 3), self.background, dtype=np.uint8)
         self._completed = 0
         self._last_progress = 0.0
 
     def color_for(self, index):
-        """Couleur d'un trait selon sa priorité, ou encre uniforme."""
+        """Couleur d'un trait : couleur de l'image, palette par priorité, ou encre."""
+        if self.stroke_colors:
+            color = self.stroke_colors[index] if index < len(self.stroke_colors) else None
+
+            if color:
+                return tuple(color)
+
         if not self.colors:
             return self.ink
 
@@ -209,6 +283,11 @@ def painter_for(strokes, width, height, style="Whiteboard", thickness=2):
     """Construit un peintre configuré pour un style."""
     look = style_look(style)
 
+    stroke_colors = None
+
+    if look.get("from_image"):
+        stroke_colors = [stroke.get("color") for stroke in strokes]
+
     return StrokePainter(
         strokes,
         width,
@@ -216,5 +295,6 @@ def painter_for(strokes, width, height, style="Whiteboard", thickness=2):
         thickness=thickness,
         background=look["background"],
         ink=look["ink"],
-        colors=look["colors"]
+        colors=look["colors"],
+        stroke_colors=stroke_colors
     )
