@@ -360,3 +360,41 @@ la main en progress x nombre de points. Un trait de 850 points et un trait de
 ## Vérifications
 
 * 147 tests rapides passent (8 nouveaux).
+
+
+# DEVLOG — Refonte : 3 onglets, film complet, voix découpée
+
+## Date
+
+24 décembre 2026
+
+## Les retours des testeurs
+
+* L'encre prend de l'avance sur la main (corrigé au commit precedent).
+* Trop d'accordéons : on se perd pour trouver où créer.
+* Le panneau de lecture occupe tout l'écran ; le film généré est tout en bas.
+* La voix n'est pas calée sur les visuels : il faut pouvoir découper une seule voix off en segments.
+
+## Réalisé
+
+* Trois onglets : Labo (images, visuels, voix, ajout de scène), Scènes
+  (storyboard, édition, découpage de la voix), Réalisateur (lecture du film complet avec son, export).
+* Le Réalisateur génère un vrai MP4 et le joue dans st.video : plus de flux d'images,
+  le son est inclus, la hauteur est fixe.
+* core/audio_track.py : durée, forme d'onde, détection des silences (ffmpeg),
+  extraction d'un extrait. Le découpage est non destructif (bornes audio_start / audio_end).
+* Voix off du projet : un fichier importé + points de coupe. « Couper aux silences »,
+  ajout/suppression manuelle, écoute des segments, « Répartir sur les scènes ».
+* Bouton « Ajuster la durée à la voix » par scène.
+* La synthèse gTTS est retirée (requirements, code, interface) ; le champ narration disparaît.
+* Les pages labo (Stroke Lab, Live Draw, Timeline) sont supprimées, ainsi que
+  les modules devenus inutiles (playback, director_preview, live_draw, animation, timeline).
+* Schéma de projet v4 : champ voice {audio, cuts} et audio_start / audio_end par scène.
+
+## Vérifications
+
+* 154 tests passent (148 rapides + 6 lents), dont :
+  * export avec segment découpé (audio_start=1, audio_end=2 → 1 s + marge),
+  * répartition des segments sur les scènes depuis l'interface,
+  * « Ajuster la durée à la voix »,
+  * test_hand.py : la pointe est sur l'encre.

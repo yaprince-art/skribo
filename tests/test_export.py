@@ -25,7 +25,7 @@ def test_export_simple(workspace, scene_factory):
     assert infos["bytes"] > 0
     assert infos["frames"] == 8
     assert infos["duration"] == 1.0
-    assert infos["voiceover"] is False
+    assert infos["audio"] is False
 
     streams = probe_streams(infos["path"])
 
@@ -42,18 +42,12 @@ def test_export_avec_voix_importee(workspace, scene_factory, tmp_path):
 
     scenes = [scene_factory(1, duration=0.5, audio=stored)]
 
-    infos = build_film(
-        scenes,
-        "output/voix.mp4",
-        fps=FPS,
-        size=SMALL,
-        voiceover=True
-    )
+    infos = build_film(scenes, "output/voix.mp4", fps=FPS, size=SMALL)
 
     streams = probe_streams(infos["path"])
 
     assert any("Audio:" in line for line in streams)
-    assert infos["voiceover"] is True
+    assert infos["audio"] is True
     assert infos["adjustments"], "la scène doit être rallongée pour la voix"
     assert infos["duration"] > scenes[0]["duration"]
 
@@ -70,19 +64,35 @@ def test_export_deux_scenes_avec_audio(workspace, scene_factory, tmp_path):
         scene_factory(2, duration=1.0),
     ]
 
-    infos = build_film(
-        scenes,
-        "output/mix.mp4",
-        fps=FPS,
-        size=SMALL,
-        voiceover=True
-    )
-
-    assert infos["frames"] == sum(
-        max(1, round(duration * FPS)) for duration in (infos["duration"],)
-    ) or infos["frames"] > 8
+    infos = build_film(scenes, "output/mix.mp4", fps=FPS, size=SMALL)
 
     assert Path(infos["path"]).exists()
+    assert infos["audio"] is True
+
+
+def test_export_segment_decoupe(workspace, scene_factory, tmp_path):
+    """audio_start / audio_end : on n'exporte que le segment choisi."""
+    audio = make_audio(tmp_path / "voix3s.mp3", seconds=3.0)
+
+    from core.project_store import store_audio
+
+    stored = store_audio(audio.read_bytes(), "voix3s.mp3")
+
+    scenes = [
+        scene_factory(
+            1, duration=0.5, audio=stored, audio_start=1.0, audio_end=2.0
+        )
+    ]
+
+    infos = build_film(scenes, "output/segment.mp4", fps=FPS, size=SMALL)
+
+    # segment de 1 s + marge de 0,25 s -> scène rallongée à 1,25 s
+    assert infos["adjustments"][0]["audio"] == pytest.approx(1.0, abs=0.05)
+    assert infos["duration"] == pytest.approx(1.25, abs=0.01)
+
+    streams = probe_streams(infos["path"])
+
+    assert any("Audio:" in line for line in streams)
 
 
 def test_export_rapide(workspace, scene_factory):

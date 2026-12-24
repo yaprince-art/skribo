@@ -70,13 +70,7 @@ def workspace(tmp_path, monkeypatch):
 
     monkeypatch.chdir(tmp_path)
 
-    from core.playback import clear_cache
-
-    clear_cache()
-
     yield tmp_path
-
-    clear_cache()
 
 
 @pytest.fixture
@@ -90,8 +84,9 @@ def scene_factory(workspace):
             "style": "Whiteboard",
             "image": "assets/images/Nur.jpeg",
             "caption": "",
-            "narration": "",
             "audio": "",
+            "audio_start": 0.0,
+            "audio_end": None,
         }
         scene.update(overrides)
         return scene
@@ -133,6 +128,22 @@ def make_audio(path, seconds=1.0):
             ffmpeg_binary(), "-hide_banner", "-loglevel", "error",
             "-f", "lavfi", "-i", f"sine=frequency=440:duration={seconds}",
             "-q:a", "9", str(path), "-y"
+        ],
+        check=True
+    )
+    return path
+
+
+def make_audio_with_silence(path):
+    """Un son, un silence d'une seconde, un son : pour tester les coupes."""
+    subprocess.run(
+        [
+            ffmpeg_binary(), "-y", "-hide_banner", "-loglevel", "error",
+            "-f", "lavfi", "-i", "sine=frequency=440:duration=1",
+            "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono:d=1",
+            "-f", "lavfi", "-i", "sine=frequency=660:duration=1",
+            "-filter_complex", "[0][1][2]concat=n=3:v=0:a=1",
+            str(path)
         ],
         check=True
     )

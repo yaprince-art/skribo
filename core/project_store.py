@@ -31,7 +31,7 @@ IMAGES_DIR = STATIC_IMAGES
 AUDIO_DIR = AUDIO_IMPORTS_DIR
 CURRENT_MARKER = ".current"
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
 AUDIO_EXTENSIONS = (".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac", ".opus")
 TRANSITIONS = ("cut", "fade")
@@ -103,6 +103,22 @@ def normalize_scene(scene, scene_id=None):
     except (TypeError, ValueError):
         number = int(scene_id or 1)
 
+    try:
+        audio_start = max(0.0, float(scene.get("audio_start") or 0.0))
+    except (TypeError, ValueError):
+        audio_start = 0.0
+
+    audio_end = scene.get("audio_end")
+
+    if audio_end is not None:
+        try:
+            audio_end = float(audio_end)
+        except (TypeError, ValueError):
+            audio_end = None
+        else:
+            if audio_end <= audio_start:
+                audio_end = None
+
     return {
         "id": number,
         "title": title,
@@ -110,8 +126,31 @@ def normalize_scene(scene, scene_id=None):
         "style": style,
         "image": str(scene.get("image") or "").strip(),
         "caption": str(scene.get("caption") or "").strip()[:MAX_CAPTION],
-        "narration": str(scene.get("narration") or "").strip()[:MAX_NARRATION],
         "audio": str(scene.get("audio") or "").strip(),
+        "audio_start": round(audio_start, 3),
+        "audio_end": round(audio_end, 3) if audio_end is not None else None,
+    }
+
+
+def normalize_voice(voice):
+    """Voix off du projet : un fichier importé + ses points de coupe."""
+    if not isinstance(voice, dict):
+        return {"audio": "", "cuts": []}
+
+    cuts = []
+
+    for value in voice.get("cuts") or []:
+        try:
+            cut = float(value)
+        except (TypeError, ValueError):
+            continue
+
+        if cut > 0:
+            cuts.append(round(cut, 2))
+
+    return {
+        "audio": str(voice.get("audio") or "").strip(),
+        "cuts": sorted(set(cuts)),
     }
 
 
@@ -164,7 +203,7 @@ def list_projects():
     return projects
 
 
-def save_project(name, scenes, slug=None, transition=DEFAULT_TRANSITION):
+def save_project(name, scenes, slug=None, transition=DEFAULT_TRANSITION, voice=None):
     """Écrit le projet sur disque (écriture atomique)."""
     scenes = normalize_scenes(scenes)
 
@@ -185,6 +224,7 @@ def save_project(name, scenes, slug=None, transition=DEFAULT_TRANSITION):
         "slug": slug,
         "updated_at": now(),
         "transition": transition,
+        "voice": normalize_voice(voice),
         "scenes": scenes,
     }
 
@@ -238,6 +278,7 @@ def load_project(slug):
         "name": data.get("name") or slug,
         "updated_at": data.get("updated_at") or "",
         "transition": data.get("transition") or DEFAULT_TRANSITION,
+        "voice": normalize_voice(data.get("voice")),
         "scenes": scenes,
     }
 

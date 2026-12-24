@@ -4,5 +4,4 @@ opencv-python-headless
 Pillow
 numpy
 moviepy
-gTTS
 imageio-ffmpeg

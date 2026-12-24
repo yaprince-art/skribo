@@ -155,7 +155,7 @@ ne sert à rien.
 | `Permission denied` sur `/data` | l'utilisateur du conteneur n'écrit pas sur le volume. |
 | Export coupé au bout de 30 s | timeout du proxy : augmenter `proxy_read_timeout`. |
 | `Connection closed` pendant un long export | idem, ou instance trop petite (mémoire). |
-| La voix off échoue | gTTS exige Internet sortant ; vérifier le pare-feu. |
+| La voix off absente du film | vérifier qu'un segment de voix est bien associé aux scènes (onglet Scènes). |
 
 ---
 

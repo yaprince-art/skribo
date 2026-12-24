@@ -39,9 +39,15 @@ def test_vitesse_invalide(tmp_path, sample_scene):
         build_film([sample_scene], tmp_path / "x.mp4", speed=0)
 
 
-def test_vitesse_et_voix_off_incompatibles(tmp_path, sample_scene):
+def test_vitesse_et_voix_off_incompatibles(monkeypatch, tmp_path, sample_scene):
+    monkeypatch.setattr(
+        video_builder,
+        "_scene_audio",
+        lambda scene: (3.0, {"path": "assets/audio/imports/x.mp3", "start": 0.0, "end": 3.0})
+    )
+
     with pytest.raises(ExportError) as error:
-        build_film([sample_scene], tmp_path / "x.mp4", speed=2.0, voiceover=True)
+        build_film([sample_scene], tmp_path / "x.mp4", speed=2.0)
 
     assert "vitesse" in str(error.value).lower()
 
@@ -68,14 +74,14 @@ def test_image_sans_trait(tmp_path, sample_scene, workspace):
 
 
 def test_plan_timeline_rallonge_scene_courte(monkeypatch, sample_scene):
-    """Une narration plus longue que la scène ne doit jamais être coupée."""
+    """Une voix plus longue que la scène ne doit jamais être coupée."""
     monkeypatch.setattr(
         video_builder,
         "_scene_audio",
-        lambda scene, voiceover, lang: (3.0, Path("assets/audio/imports/x.mp3"))
+        lambda scene: (3.0, {"path": "assets/audio/imports/x.mp3", "start": 0.0, "end": 3.0})
     )
 
-    durations, audios, adjustments = plan_timeline([sample_scene], voiceover=True)
+    durations, audios, adjustments = plan_timeline([sample_scene])
 
     assert durations == [3.25]
     assert adjustments[0]["title"] == sample_scene["title"]
@@ -86,10 +92,10 @@ def test_plan_timeline_sans_audio(monkeypatch, sample_scene):
     monkeypatch.setattr(
         video_builder,
         "_scene_audio",
-        lambda scene, voiceover, lang: (0.0, None)
+        lambda scene: (0.0, None)
     )
 
-    durations, audios, adjustments = plan_timeline([sample_scene], voiceover=False)
+    durations, audios, adjustments = plan_timeline([sample_scene])
 
     assert durations == [1.0]
     assert adjustments == []

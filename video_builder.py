@@ -1,6 +1,6 @@
 """Export MP4 d'un storyboard SKRIBO.
 
-Transitions, titres incrustés, vitesse de lecture et voix off (gTTS).
+Transitions, titres incrustés, vitesse et voix off importée (segments).
 Ce module ne dépend pas de Streamlit : il doit pouvoir tourner dans un
 worker FastAPI demain (voir docs/DECISIONS.md, décision 003).
 
@@ -23,7 +23,7 @@ from core.hand import get_current_tip, hand_size_for, overlay_hand
 from core.paths import TEMP_DIR
 from core.render import frame_count, painter_for, prepare_scene, style_look
 from core.text import draw_caption
-from core.voice import VoiceError, audio_duration, narration_duration
+from core.audio_track import audio_duration
 
 
 DEFAULT_FPS = 24
@@ -71,45 +71,50 @@ def _prepare(scene, size):
     return sketch, strokes
 
 
-def _scene_audio(scene, voiceover, lang):
-    """Durée et chemin de la bande son d'une scène.
+def _scene_audio(scene):
+    """Bande son d'une scène : fichier importé + bornes début / fin.
 
-    Priorité au fichier audio importé ; sinon le texte de narration est
-    synthétisé par gTTS.
+    Retourne (durée du segment, {path, start, end}) ou (0.0, None).
+    Les bornes sont des références dans le fichier : la découpe est
+    non destructive.
     """
-    if not voiceover:
-        return 0.0, None
-
     imported = str(scene.get("audio") or "").strip()
 
-    if imported:
-        path = Path(imported)
-
-        if not path.exists():
-            raise ExportError(
-                f"Voix off introuvable pour la scène « {scene['title']} » : {path}"
-            )
-
-        try:
-            return audio_duration(path), path
-        except Exception as exc:
-            raise ExportError(
-                f"Impossible de lire l'audio de la scène « {scene['title']} » : {exc}"
-            ) from exc
-
-    if not str(scene.get("narration") or "").strip():
+    if not imported:
         return 0.0, None
 
+    path = Path(imported)
+
+    if not path.exists():
+        raise ExportError(
+            f"Voix off introuvable pour la scène « {scene['title']} » : {path}"
+        )
+
     try:
-        return narration_duration(scene["narration"], lang)
-    except VoiceError as exc:
-        raise ExportError(f"Scène « {scene['title']} » : {exc}") from exc
+        total = audio_duration(path)
+    except Exception as exc:
+        raise ExportError(
+            f"Impossible de lire l'audio de la scène « {scene['title']} » : {exc}"
+        ) from exc
+
+    start = max(0.0, float(scene.get("audio_start") or 0.0))
+    end = scene.get("audio_end")
+
+    end = total if end is None else min(float(end), total)
+
+    if end <= start:
+        raise ExportError(
+            f"Segment de voix vide pour la scène « {scene['title']} » "
+            f"({start} s → {end} s)."
+        )
+
+    return end - start, {"path": str(path), "start": start, "end": end}
 
 
-def plan_timeline(scenes, voiceover=False, lang="fr"):
+def plan_timeline(scenes):
     """Durées réelles de chaque scène, et ajustements éventuels.
 
-    Une scène est rallongée si sa narration ne tient pas dans sa durée :
+    Une scène est rallongée si sa voix ne tient pas dans sa durée :
     on refuse de couper une phrase en plein milieu.
     """
     durations = []
@@ -118,7 +123,7 @@ def plan_timeline(scenes, voiceover=False, lang="fr"):
 
     for scene in scenes:
         duration = float(scene["duration"])
-        audio_duration, audio_path = _scene_audio(scene, voiceover, lang)
+        audio_duration, audio_info = _scene_audio(scene)
 
         if audio_duration and audio_duration + NARRATION_MARGIN > duration:
             needed = round(audio_duration + NARRATION_MARGIN, 2)
@@ -131,7 +136,7 @@ def plan_timeline(scenes, voiceover=False, lang="fr"):
             duration = needed
 
         durations.append(duration)
-        audios.append((audio_duration, audio_path))
+        audios.append(audio_info)
 
     return durations, audios, adjustments
 
@@ -213,8 +218,6 @@ def build_film(
     thickness=DEFAULT_THICKNESS,
     transition=DEFAULT_TRANSITION,
     speed=1.0,
-    voiceover=False,
-    lang="fr",
     progress=None,
     temp_dir=None,
 ):
@@ -238,12 +241,6 @@ def build_film(
     if speed <= 0:
         raise ExportError("La vitesse doit être supérieure à zéro.")
 
-    if voiceover and speed != 1.0:
-        raise ExportError(
-            "La voix off impose une vitesse de 1 : on ne peut pas accélérer "
-            "une narration sans la déformer."
-        )
-
     # yuv420p impose des dimensions paires
     width = int(size[0]) - (int(size[0]) % 2)
     height = int(size[1]) - (int(size[1]) % 2)
@@ -252,7 +249,14 @@ def build_film(
     output_path = Path(output_path)
     output_path.parent.mkdir(parents=True, exist_ok=True)
 
-    durations, audios, adjustments = plan_timeline(scenes, voiceover, lang)
+    durations, audios, adjustments = plan_timeline(scenes)
+
+    if any(audios) and speed != 1.0:
+        raise ExportError(
+            "La voix off impose une vitesse de 1 : on ne peut pas accélérer "
+            "une narration sans la déformer."
+        )
+
     expected = total_frames(scenes, fps, durations)
 
     fade_frames = max(2, int(fps * FADE_SECONDS)) if transition == "fade" else 0
@@ -319,12 +323,16 @@ def build_film(
         clip = ImageSequenceClip(frame_paths, fps=fps_out)
 
         audio_clips = []
+        loaded_audio = []
         offset = 0.0
 
-        for duration, (audio_duration, audio_file) in zip(durations, audios):
-            if audio_file and audio_duration:
+        for duration, audio_info in zip(durations, audios):
+            if audio_info:
+                source = AudioFileClip(audio_info["path"])
+                loaded_audio.append(source)
                 audio_clips.append(
-                    AudioFileClip(str(audio_file)).with_start(offset)
+                    source.subclipped(audio_info["start"], audio_info["end"])
+                    .with_start(offset)
                 )
 
             offset += duration
@@ -348,6 +356,9 @@ def build_film(
         for audio in audio_clips:
             audio.close()
 
+        for audio in loaded_audio:
+            audio.close()
+
         report(1.0, "Export terminé.")
 
     finally:
@@ -369,7 +380,7 @@ def build_film(
         "storyboard_duration": round(sum(float(s["duration"]) for s in scenes), 2),
         "adjustments": adjustments,
         "transition": transition,
-        "voiceover": bool(audio_clips),
+        "audio": bool(audio_clips),
         "elapsed": round(elapsed, 2),
         "bytes": output_path.stat().st_size,
     }

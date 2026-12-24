@@ -1,8 +1,7 @@
 """Main animée du moteur SKRIBO.
 
-Ce module ne dépend pas de Streamlit : il est utilisé aussi bien par
-l'aperçu temps réel (core/director_preview.py) que par le rendu MP4
-(video_builder.py), et pourra tourner dans un worker FastAPI.
+Ce module ne dépend pas de Streamlit : il est utilisé par le rendu MP4
+(video_builder.py) et pourra tourner dans un worker FastAPI.
 """
 
 from functools import lru_cache

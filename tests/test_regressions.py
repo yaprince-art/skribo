@@ -60,20 +60,19 @@ def test_theme_est_charge(workspace):
     assert "headless = true" in result.stdout
 
 
-def test_apercu_utilise_le_cache(workspace):
-    """Régression : l'aperçu recalculait tout à chaque lecture."""
-    from core.playback import cache_info, clear_cache, get_frames
+def test_plus_de_synthese_vocale():
+    """La synthèse gTTS est retirée : la voix off est importée par le créateur."""
+    assert not (ROOT / "core" / "voice.py").exists()
 
-    clear_cache()
-    get_frames("assets/images/Nur.jpeg", 0.5)
-    premier = cache_info()
+    requirements = (ROOT / "requirements.txt").read_text(encoding="utf-8").lower()
 
-    get_frames("assets/images/Nur.jpeg", 0.5)
-    second = cache_info()
+    assert "gtts" not in requirements
 
-    assert premier.misses == 1
-    assert second.hits == premier.hits + 1
-    assert second.misses == premier.misses
+
+def test_pages_labo_retirees_du_menu():
+    pages = ROOT / "pages"
+
+    assert not pages.exists() or not list(pages.glob("*.py"))
 
 
 def test_painter_dessine_un_trait_partiel():
@@ -94,10 +93,7 @@ def test_painter_dessine_un_trait_partiel():
     assert columns.max() < 50
 
 
-def test_marqueur_de_cache_audio():
-    """Le cache gTTS et les voix importées ne doivent pas se mélanger."""
-    from core.project_store import AUDIO_DIR
-    from core.voice import AUDIO_DIR as CACHE_DIR
-
-    assert AUDIO_DIR != CACHE_DIR
-    assert AUDIO_DIR.parts[:2] == ("assets", "audio")
+def test_pages_labo_supprimees():
+    """Les 3 labos techniques ne sont plus dans le menu."""
+    for name in ("01_Stroke_Lab.py", "02_Live_Draw.py", "03_Timeline.py"):
+        assert not (ROOT / "pages" / name).exists()

@@ -1,48 +1,61 @@
-"""Interface Streamlit : écrans et parcours utilisateur."""
+"""Interface Streamlit : les 3 onglets et les parcours utilisateur."""
 
 import json
 from pathlib import Path
 
 import pytest
 
-from conftest import run_app
-
-
-SCREENS = [
-    "app.py",
-    "pages/01_Stroke_Lab.py",
-    "pages/02_Live_Draw.py",
-    "pages/03_Timeline.py",
-]
-
-
-@pytest.mark.parametrize("path", SCREENS)
-def test_ecran_se_lance(workspace, path):
-    at = run_app(path)
-
-    assert at.exception == [], [str(e.value) for e in at.exception]
+from conftest import make_audio, run_app
 
 
 def _project():
     return json.loads(Path("projects/mon-film.json").read_text(encoding="utf-8"))
 
 
-def test_ajout_de_scene(workspace):
+def _submit(at, form_prefix):
+    return next(
+        b for b in at.button if form_prefix in (b.key or "")
+    )
+
+
+def test_ecran_se_lance(workspace):
     at = run_app()
 
-    next(t for t in at.text_input if t.label == "Titre de la scène").set_value("Ma scène")
-    at = next(b for b in at.button if "Ajouter la scène" in b.label).click().run()
+    assert at.exception == [], [str(e.value) for e in at.exception]
+
+
+def test_trois_onglets(workspace):
+    at = run_app()
+
+    assert len(at.tabs) == 3
+
+
+def test_ajout_de_scene_depuis_labo(workspace):
+    at = run_app()
+
+    next(t for t in at.text_input if (t.key or "") == "labo_title").set_value("Ma scène")
+    at = _submit(at, "labo_add_scene_form").click().run()
 
     assert at.exception == []
     assert len(at.session_state["scenes"]) == 4
     assert _project()["scenes"][-1]["title"] == "Ma scène"
 
 
+def test_ajout_de_scene_depuis_scenes(workspace):
+    at = run_app()
+
+    next(t for t in at.text_input if (t.key or "") == "scenes_title").set_value("Autre scène")
+    at = _submit(at, "scenes_add_scene_form").click().run()
+
+    assert len(at.session_state["scenes"]) == 4
+    assert _project()["scenes"][-1]["title"] == "Autre scène"
+
+
 def test_ajout_sans_titre_refuse(workspace):
     at = run_app()
 
-    next(t for t in at.text_input if t.label == "Titre de la scène").set_value("   ")
-    at = next(b for b in at.button if "Ajouter la scène" in b.label).click().run()
+    next(t for t in at.text_input if (t.key or "") == "labo_title").set_value("   ")
+    at = _submit(at, "labo_add_scene_form").click().run()
 
     assert len(at.session_state["scenes"]) == 3
     assert any("titre" in error.value.lower() for error in at.error)
@@ -52,8 +65,11 @@ def test_modification_de_scene(workspace):
     at = run_app()
 
     at = next(b for b in at.button if b.key == "edit_scene_1").click().run()
-    next(t for t in at.text_input if t.label == "Titre de la scène").set_value("Titre changé")
-    at = next(b for b in at.button if "Enregistrer les modifications" in b.label).click().run()
+    next(t for t in at.text_input if (t.key or "") == "edit_title").set_value("Titre changé")
+
+    at = next(
+        b for b in at.button if "Enregistrer les modifications" in b.label
+    ).click().run()
 
     assert at.exception == []
     assert _project()["scenes"][0]["title"] == "Titre changé"
@@ -65,12 +81,10 @@ def test_reorganisation(workspace):
     avant = [scene["title"] for scene in at.session_state["scenes"]]
     at = next(b for b in at.button if b.key == "move_right_1").click().run()
 
-    assert [scene["title"] for scene in at.session_state["scenes"]] == [
-        avant[1], avant[0], avant[2]
-    ]
-    assert [scene["title"] for scene in _project()["scenes"]] == [
-        avant[1], avant[0], avant[2]
-    ]
+    expected = [avant[1], avant[0], avant[2]]
+
+    assert [scene["title"] for scene in at.session_state["scenes"]] == expected
+    assert [scene["title"] for scene in _project()["scenes"]] == expected
 
 
 def test_suppression_demande_deux_clics(workspace):
@@ -112,8 +126,6 @@ def test_enregistrer_sous(workspace):
 def test_ouverture_d_un_projet(workspace):
     at = run_app()
 
-    # « Enregistrer sous » seul ne crée pas « Mon film » : il faut d'abord
-    # enregistrer le projet courant, puis créer une seconde version.
     at = next(b for b in at.button if "Enregistrer maintenant" in b.label).click().run()
 
     next(t for t in at.text_input if t.label == "Nom du projet").set_value("Film B")
@@ -134,9 +146,9 @@ def test_ouverture_d_un_projet(workspace):
 def test_generateur_cree_une_scene(workspace):
     at = run_app()
 
-    next(t for t in at.text_input if t.label == "Texte principal").set_value("Une idée")
+    next(t for t in at.text_input if (t.key or "") == "gen_text").set_value("Une idée")
     at = at.run()
-    at = next(b for b in at.button if "Créer une scène avec ce visuel" in b.label).click().run()
+    at = next(b for b in at.button if b.key == "labo_gen_scene").click().run()
 
     derniere = at.session_state["scenes"][-1]
 
@@ -150,7 +162,7 @@ def test_previsualisation_affiche_le_visuel(workspace):
     at = run_app()
 
     avant = len(at.image)
-    next(t for t in at.text_input if t.label == "Texte principal").set_value("Aperçu")
+    next(t for t in at.text_input if (t.key or "") == "gen_text").set_value("Aperçu")
     at = at.run()
 
     assert len(at.image) == avant + 1
@@ -169,3 +181,79 @@ def test_suppression_projet_sans_erreur_de_widget(workspace):
     assert at.exception == []
     assert not Path("projects/mon-film.json").exists()
     assert at.session_state["project_slug"] is None
+
+
+def test_transition_persistee(workspace):
+    at = run_app()
+
+    next(
+        s for s in at.selectbox if s.label == "Transition entre les scènes"
+    ).set_value("fade")
+    at = at.run()
+
+    assert at.session_state["project_transition"] == "fade"
+    assert _project()["transition"] == "fade"
+
+
+# ------------------------------------------------------------------
+# Voix off : découpage dans l'onglet Scènes
+# ------------------------------------------------------------------
+
+def _with_voice(at, path, cuts):
+    at.session_state["voice"] = {"audio": str(path), "cuts": list(cuts)}
+    return at.run()
+
+
+def test_repartir_les_segments_sur_les_scenes(workspace, tmp_path):
+    audio = make_audio(tmp_path / "voix.mp3", seconds=1.8)
+
+    at = run_app()
+    at = _with_voice(at, audio, [0.6, 1.2])
+
+    at = next(b for b in at.button if b.key == "apply_segments").click().run()
+
+    scenes = at.session_state["scenes"]
+
+    assert scenes[0]["audio"] == str(audio)
+    assert scenes[0]["audio_start"] == 0.0
+    assert scenes[0]["audio_end"] == pytest.approx(0.6, abs=0.02)
+
+    assert scenes[1]["audio_start"] == pytest.approx(0.6, abs=0.02)
+    assert scenes[1]["audio_end"] == pytest.approx(1.2, abs=0.02)
+
+    assert scenes[2]["audio_end"] is not None
+
+
+def test_ajuster_duree_a_la_voix(workspace, tmp_path):
+    audio = make_audio(tmp_path / "voix.mp3", seconds=1.0)
+
+    at = run_app()
+    at.session_state["scenes"][0]["audio"] = str(audio)
+    at.session_state["scenes"][0]["audio_start"] = 0.0
+    at.session_state["scenes"][0]["audio_end"] = 1.0
+    at = at.run()
+
+    at = next(b for b in at.button if b.key == "fit_audio_1").click().run()
+
+    assert at.session_state["scenes"][0]["duration"] == pytest.approx(1.25, abs=0.02)
+
+
+# ------------------------------------------------------------------
+# Réalisateur
+# ------------------------------------------------------------------
+
+@pytest.mark.slow
+def test_realisateur_genere_le_film(workspace):
+    at = run_app()
+
+    at.session_state["scenes"] = [at.session_state["scenes"][0]]
+    at.session_state["scenes"][0]["duration"] = 0.5
+    at = at.run()
+
+    at = next(b for b in at.button if b.key == "launch_export").click().run()
+
+    resultat = at.session_state["export_result"]
+
+    assert at.exception == []
+    assert resultat is not None
+    assert Path(resultat["path"]).exists()

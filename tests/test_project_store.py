@@ -67,8 +67,10 @@ def test_champs_optionnels_par_defaut():
     scene = normalize_scene({"title": "A"})
 
     assert scene["caption"] == ""
-    assert scene["narration"] == ""
     assert scene["audio"] == ""
+    assert scene["audio_start"] == 0.0
+    assert scene["audio_end"] is None
+    assert "narration" not in scene
 
 
 def test_identifiants_uniques():
@@ -150,8 +152,10 @@ def test_migration_depuis_v1(workspace):
 
     assert project["transition"] == "cut"
     assert project["scenes"][0]["caption"] == ""
-    assert project["scenes"][0]["narration"] == ""
     assert project["scenes"][0]["audio"] == ""
+    assert project["scenes"][0]["audio_start"] == 0.0
+    assert project["scenes"][0]["audio_end"] is None
+    assert project["voice"] == {"audio": "", "cuts": []}
     assert project["scenes"][0]["style"] == "Story"
 
 

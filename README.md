@@ -11,9 +11,19 @@ scène par scène.
 - Convertit une image en croquis, détecte les traits et les trie par priorité.
 - Anime le tracé avec une main synchronisée, dans 4 styles visuels.
 - Compose un storyboard (scènes, durées, titres incrustés, réglages).
-- Exporte un film **MP4** avec transitions, vitesse et **voix off**.
+- Exporte un film **MP4** avec transitions, vitesse et **voix off importée**.
+- **Découpe la voix off** : un seul fichier importé, des points de coupe
+  (à la main ou aux silences), un segment par scène.
 - Génère des visuels si l'on n'a pas d'image à importer.
 - Enregistre les projets : rien ne se perd au rechargement.
+
+## Les trois onglets
+
+| Onglet | À quoi ça sert |
+|---|---|
+| 🎨 **Labo** | Importer une image, générer un visuel, importer la voix off, créer une scène |
+| 🎬 **Scènes** | Le storyboard : cartes, édition, découpage de la voix, « Ajuster la durée à la voix » |
+| 🎥 **Réalisateur** | Lire le film complet avec son et l'exporter en MP4 |
 
 ## Installation
 
@@ -70,20 +80,18 @@ check sur `/_stcore/health`).
 ## Organisation
 
 ```
-app.py                 Studio : storyboard, aperçu, export
+app.py                 Studio : les 3 onglets (Labo, Scènes, Réalisateur)
 video_builder.py       Rendu MP4 (transitions, titres, vitesse, audio)
 core/
   sketch.py            Image -> croquis (Canny)
   stroke_composer.py   Détection et tri des traits
   render.py            Peinture incrémentale et styles
-  hand.py              Main animée (cache)
-  playback.py          Cache des images d'aperçu
+  hand.py              Main animée, synchronisée avec l'encre
+  audio_track.py       Durée, forme d'onde, silences, découpage audio
   project_store.py     Projets JSON, images et sons importés
   generator.py         Génération de visuels (texte + pictogrammes)
   text.py              Titres incrustés
-  voice.py             Voix off gTTS
   scenes.py            Storyboard par défaut
-pages/                 Laboratoires (Stroke Lab, Live Draw, Timeline)
 tests/                 Suite pytest
 docs/                  Vision, architecture, devlog
 ```
@@ -98,19 +106,16 @@ Tous ces dossiers peuvent être déplacés d'un bloc grâce à `SKRIBO_DATA_DIR`
 | `projects/` | Projets JSON | non |
 | `assets/uploads/` | Images importées | non |
 | `assets/generated/` | Visuels générés | non |
-| `assets/audio/` | Voix off (cache gTTS et imports) | non |
+| `assets/audio/` | Voix off importées | non |
 | `output/` | Films MP4 exportés | non |
 
 ## Prérequis
 
 - Python 3.14
 - FFmpeg (fourni par `imageio-ffmpeg`)
-- Internet pour la synthèse vocale gTTS (facultatif)
 
 ## Limites connues
 
-- La première lecture d'une scène coûte ~1,5 s de préparation (cache), puis
-  les relectures sont instantanées.
-- Un export dure environ deux fois la durée du film.
-- La voix off gTTS nécessite une connexion ; une voix importée n'en a pas besoin.
+- La première génération d'un film prend quelques secondes (encodage).
+- La voix off est **importée** : Skribo ne synthétise plus de voix.
 - La génération d'images est vectorielle (texte + pictogrammes), pas d'IA.
