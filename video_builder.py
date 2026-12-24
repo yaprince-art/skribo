@@ -21,7 +21,15 @@ from PIL import Image
 
 from core.hand import get_current_tip, hand_size_for, overlay_hand
 from core.paths import TEMP_DIR
-from core.render import frame_count, painter_for, prepare_scene, style_look
+from core.render import (
+    SPEEDPAINT_STYLES,
+    frame_count,
+    load_image,
+    painter_for,
+    prepare_scene,
+    style_look,
+)
+from core.speedpaint import painter_from_source
 from core.text import draw_caption
 from core.subtitles import build_cues, cue_at
 from core.text import draw_caption
@@ -57,6 +65,7 @@ def _prepare(scene, size, number=1):
 
     try:
         sketch, strokes = prepare_scene(path, size)
+        source = load_image(path).resize(sketch.size, Image.LANCZOS)
     except Exception as exc:
         raise ExportError(
             f"Impossible de préparer la scène {number} : {exc}"
@@ -68,7 +77,7 @@ def _prepare(scene, size, number=1):
             "essayez une image plus contrastée."
         )
 
-    return sketch, strokes
+    return sketch, strokes, source
 
 
 def _scene_audio(scene, number=1):
@@ -150,7 +159,8 @@ def _scene_frames(
     style,
     cues=None,
     fade_in=0,
-    fade_out=0
+    fade_out=0,
+    source=None
 ):
     """Génère les images d'une scène, centrées sur le fond du style."""
     canvas_w, canvas_h = size
@@ -160,13 +170,26 @@ def _scene_frames(
     offset_x = (canvas_w - sketch.width) // 2
     offset_y = (canvas_h - sketch.height) // 2
 
-    painter = painter_for(
-        strokes,
-        sketch.width,
-        sketch.height,
-        style=style,
-        thickness=thickness
-    )
+    if style in SPEEDPAINT_STYLES:
+        if source is None:
+            raise ExportError(f"Image source manquante pour le style « {style} ».")
+
+        painter = painter_from_source(style, source)
+
+        def hand_tip(progress):
+            return painter.hand_position(progress)
+
+    else:
+        painter = painter_for(
+            strokes,
+            sketch.width,
+            sketch.height,
+            style=style,
+            thickness=thickness
+        )
+
+        def hand_tip(progress):
+            return get_current_tip(strokes, progress)
 
     hand_size = hand_size_for(sketch.width, sketch.height)
     count = frame_count(duration, fps)
@@ -179,11 +202,10 @@ def _scene_frames(
         frame = painter.image(progress).convert("RGB")
 
         if with_hand:
-            frame = overlay_hand(
-                frame,
-                get_current_tip(strokes, progress),
-                size=hand_size
-            ).convert("RGB")
+            tip = hand_tip(progress)
+
+            if tip is not None:
+                frame = overlay_hand(frame, tip, size=hand_size).convert("RGB")
 
         if cues:
             text = cue_at(cues, (index + 0.5) / count * duration)
@@ -286,7 +308,7 @@ def build_film(
                 f"Préparation de la scène {index + 1}/{len(scenes)}"
             )
 
-            sketch, strokes = _prepare(scene, size, index + 1)
+            sketch, strokes, source = _prepare(scene, size, index + 1)
 
             cues = None
 
@@ -307,7 +329,8 @@ def build_film(
                 scene.get("style", "Whiteboard"),
                 cues=cues,
                 fade_in=fade_in,
-                fade_out=fade_out
+                fade_out=fade_out,
+                source=source
             ):
                 frame_file = working_dir / f"frame_{rendered:06d}.png"
                 # compress_level=1 : ecriture ~40 % plus rapide que le

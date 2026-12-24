@@ -95,6 +95,18 @@ def test_export_segment_decoupe(workspace, scene_factory, tmp_path):
     assert any("Audio:" in line for line in streams)
 
 
+def test_export_styles_peinture(workspace, scene_factory):
+    scenes = [
+        scene_factory(1, duration=1.0, style="SpeedPaint"),
+        scene_factory(2, duration=1.0, style="Colorisation"),
+    ]
+
+    infos = build_film(scenes, "output/peinture.mp4", fps=FPS, size=SMALL)
+
+    assert Path(infos["path"]).exists()
+    assert infos["frames"] == 16
+
+
 def test_export_avec_sous_titres(workspace, scene_factory):
     scenes = [
         scene_factory(1, duration=1.0, script="Une phrase. Une autre phrase.")

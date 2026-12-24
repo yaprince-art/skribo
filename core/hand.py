@@ -12,7 +12,7 @@ from PIL import Image
 
 HAND_PATH = Path("assets/images/hand.png")
 HAND_SIZE = 160
-HAND_RATIO = 0.22
+HAND_RATIO = 0.32
 
 
 def hand_size_for(width, height):

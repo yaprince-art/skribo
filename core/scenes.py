@@ -1,8 +1,7 @@
-"""Styles visuels proposés pour une scène."""
+"""Styles visuels proposés pour une scène : trait, peinture, colorisation."""
 
 STYLES = (
     "Whiteboard",
-    "Whiteboard Couleur",
-    "Story",
-    "Mixte",
+    "SpeedPaint",
+    "Colorisation",
 )

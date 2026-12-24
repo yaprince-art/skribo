@@ -155,7 +155,8 @@ def test_migration_depuis_v1(workspace):
     assert project["scenes"][0]["audio_start"] == 0.0
     assert project["scenes"][0]["audio_end"] is None
     assert project["voice"] == {"audio": "", "cuts": []}
-    assert project["scenes"][0]["style"] == "Story"
+    # « Story » n'existe plus : le style inconnu retombe sur Whiteboard.
+    assert project["scenes"][0]["style"] == "Whiteboard"
 
 
 def test_liste_triee_par_date(workspace):

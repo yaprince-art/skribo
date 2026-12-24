@@ -9,7 +9,10 @@ scène par scène.
 ## Ce que fait SKRIBO
 
 - Convertit une image en croquis, détecte les traits et les trie par priorité.
-- Anime le tracé avec une main synchronisée, dans 4 styles visuels.
+- Anime le tracé avec une main synchronisée, dans 3 styles visuels :
+  **Whiteboard** (trait aux contours), **SpeedPaint** (l'image se peint par
+  touches, balayage haut → bas) et **Colorisation** (noir & blanc, puis la
+  main fait apparaître la couleur).
 - Compose un storyboard (scènes, durées, réglages).
 - **Texte de narration par scène** : découpe automatique de la voix selon le script,
   et **sous-titres incrustés** en option.
@@ -91,7 +94,8 @@ video_builder.py       Rendu MP4 (transitions, vitesse, audio, sous-titres)
 core/
   sketch.py            Image -> croquis (Canny)
   stroke_composer.py   Détection et tri des traits
-  render.py            Peinture incrémentale et styles
+  render.py            Peinture incrémentale (style Whiteboard)
+  speedpaint.py        Styles SpeedPaint et Colorisation (touches peintes)
   hand.py              Main animée, synchronisée avec l'encre
   audio_track.py       Durée, forme d'onde, silences, découpage audio
   project_store.py     Projets JSON, images et sons importés

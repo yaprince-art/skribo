@@ -518,3 +518,26 @@ Le style Whiteboard Couleur peint toutes les scènes en violet (perçu bleu), pa
 * 174 tests passent (167 rapides + 7 lents).
 * Sur l'image de la scène 6 : 253 traits, 239 couleurs distinctes (cheveux bruns, t-shirt jaune, short bleu, chaussures rouges).
 * prepare_scene sur une scène 1280x720 : ~0,6 s.
+
+# DEVLOG — Styles SpeedPaint & Colorisation, main agrandie
+
+## Date
+
+24 décembre 2026
+
+## Les retours
+
+Les images se dessinent au trait ; le créateur veut deux styles « peinture » : l'image se construit par touches (SpeedPaint) et l'image noir & blanc se colore sous la main (Colorisation). La main et le stylo sont trop petits.
+
+## Réalisé
+
+* core/speedpaint.py : SpeedPaintPainter — l'image source est peinte par touches elliptiques, en balayage ordonné haut → bas ; la dernière image est exactement la source. ColorisationPainter — noir & blanc pendant les 20 % premiers, puis la couleur apparaît sous la main (mêmes touches).
+* Styles : STYLES = Whiteboard, SpeedPaint, Colorisation. Les styles Whiteboard Couleur, Story et Mixte sont retirés (ainsi que la couleur par trait).
+* video_builder : _prepare fournit aussi l'image source ; _scene_frames sait piloter les deux nouveaux peintres ; la main suit la touche en cours et disparaît pendant la phase noir & blanc.
+* HAND_RATIO : 0,22 → 0,32 (la main et son stylo, même PNG). Épaisseur du trait inchangée (3 px).
+* Projets supprimés (demande du créateur) : on repart de zéro.
+
+## Vérifications
+
+* 182 tests passent, dont 9 nouveaux sur les peintres et 2 sur l'export des nouveaux styles.
+* Image finale = image source exacte pour SpeedPaint et Colorisation.

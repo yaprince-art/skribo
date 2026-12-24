@@ -163,19 +163,52 @@ def test_sous_titre_incruste(workspace, sample_scene):
     assert not np.array_equal(np.asarray(sans), np.asarray(avec))
 
 
-def test_style_utilise_a_l_export(workspace, sample_scene):
+def test_style_speedpaint_a_l_export(workspace, sample_scene):
     import numpy as np
 
-    from core.render import prepare_scene
+    from core.render import load_image, prepare_scene
 
     sketch, strokes = prepare_scene(sample_scene["image"], (200, 200))
+    source = load_image(sample_scene["image"]).resize(sketch.size)
 
-    frame = list(
+    frames = list(
         video_builder._scene_frames(
             sketch, strokes, 1.0, 8, (200, 200),
-            True, 3, "Story", ""
+            False, 3, "SpeedPaint",
+            source=source
         )
-    )[-1]
+    )
 
-    # Le fond « Story » est crème, pas blanc.
-    assert tuple(np.asarray(frame)[0, 0]) == (255, 248, 240)
+    from PIL import Image
+
+    expected = Image.new("RGB", (200, 200), (255, 255, 255))
+    expected.paste(source, ((200 - sketch.width) // 2, (200 - sketch.height) // 2))
+
+    assert not np.array_equal(np.asarray(frames[0]), np.asarray(expected))
+    assert np.array_equal(np.asarray(frames[-1]), np.asarray(expected))
+
+
+def test_style_colorisation_a_l_export(workspace, sample_scene):
+    import numpy as np
+
+    from core.render import load_image, prepare_scene
+
+    sketch, strokes = prepare_scene(sample_scene["image"], (200, 200))
+    source = load_image(sample_scene["image"]).resize(sketch.size)
+
+    frames = list(
+        video_builder._scene_frames(
+            sketch, strokes, 1.0, 8, (200, 200),
+            False, 3, "Colorisation",
+            source=source
+        )
+    )
+
+    from PIL import Image
+
+    premier = np.asarray(frames[0])
+    assert np.array_equal(premier[:, :, 0], premier[:, :, 1])
+
+    expected = Image.new("RGB", (200, 200), (255, 255, 255))
+    expected.paste(source, ((200 - sketch.width) // 2, (200 - sketch.height) // 2))
+    assert np.array_equal(np.asarray(frames[-1]), np.asarray(expected))
