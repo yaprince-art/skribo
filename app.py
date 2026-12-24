@@ -97,6 +97,9 @@ if "project_transition" not in st.session_state:
 if "project_format" not in st.session_state:
     st.session_state.project_format = "16:9"
 
+if "labo_epoch" not in st.session_state:
+    st.session_state.labo_epoch = 0
+
 VIDEO_SIZES = {"16:9": (1280, 720), "9:16": (720, 1280)}
 
 if "voice" not in st.session_state:
@@ -152,6 +155,8 @@ def open_project(slug):
     st.session_state.export_result = None
     st.session_state.export_signature = None
     st.session_state.project_notice = f"Projet « {project['name']} » ouvert."
+
+    reset_project_widgets()
 
 
 def add_scene(duration, style, image, script=""):
@@ -352,6 +357,37 @@ def play_segment(source, start, end, label):
             st.audio(str(destination))
 
 
+# Widgets qui gardent en session des valeurs liées au projet précédent.
+PROJECT_WIDGET_KEYS = (
+    "studio_upload", "labo_voice_upload",
+    "gen_text", "gen_picto", "gen_format", "gen_color", "gen_background",
+    "labo_duration", "labo_style", "labo_image", "labo_image_file", "labo_script",
+    "scenes_duration", "scenes_style", "scenes_image", "scenes_image_file", "scenes_script",
+    "global_style", "script_import_text",
+    "edit_duration", "edit_style", "edit_image", "edit_image_file", "edit_script",
+    "export_name", "export_fps", "export_hand", "export_speed", "export_subtitles",
+)
+
+
+def reset_project_widgets():
+    """Efface l'état des widgets qui se souviennent du projet précédent.
+
+    Les file_uploaders sont particulièrement tenaces : leur état vit aussi
+    côté navigateur, un simple pop ne suffit pas toujours. On change donc
+    leur clé via `labo_epoch` pour qu'ils repartent vraiment à vide.
+    """
+    for key in PROJECT_WIDGET_KEYS:
+        st.session_state.pop(key, None)
+
+    # Restes liés aux scènes de l'ancien projet (ids réutilisés après reset).
+    for key in list(st.session_state.keys()):
+        if str(key).startswith(("delete_confirm_", "cut_end_")):
+            st.session_state.pop(key, None)
+
+    st.session_state.labo_epoch = st.session_state.get("labo_epoch", 0) + 1
+    st.session_state["imported_uploads"] = set()
+
+
 def start_blank_project(name):
     """Réinitialise la session sur un projet vide : aucune scène, aucune voix."""
     st.session_state.scenes = []
@@ -366,12 +402,9 @@ def start_blank_project(name):
     st.session_state.export_signature = None
     st.session_state.selected_scene_id = None
 
-    # Les uploaders gardent leurs fichiers en session : on les vide pour que
+    # Les widgets du Labo gardent leur état en session : on les vide pour que
     # le nouveau projet ne les reprenne pas automatiquement.
-    for key in ("studio_upload", "labo_voice_upload"):
-        st.session_state.pop(key, None)
-
-    st.session_state["imported_uploads"] = set()
+    reset_project_widgets()
 
 
 # ============================================================
@@ -562,7 +595,7 @@ def add_scene_form(prefix):
         new_image_file = st.file_uploader(
             "Ou importer une nouvelle image (facultatif)",
             type=["png", "jpg", "jpeg", "webp"],
-            key=f"{prefix}_image_file"
+            key=f"{prefix}_image_file_{st.session_state.labo_epoch}"
         )
 
         new_script = st.text_area(
@@ -621,7 +654,7 @@ with tab_labo:
         "Fichiers image (plusieurs possibles)",
         type=["png", "jpg", "jpeg", "webp"],
         accept_multiple_files=True,
-        key="studio_upload"
+        key=f"studio_upload_{st.session_state.labo_epoch}"
     )
 
     if "imported_uploads" not in st.session_state:
@@ -721,7 +754,7 @@ with tab_labo:
     voice_upload = st.file_uploader(
         "Fichier audio",
         type=["mp3", "wav", "m4a", "ogg", "aac", "flac", "opus"],
-        key="labo_voice_upload"
+        key=f"labo_voice_upload_{st.session_state.labo_epoch}"
     )
 
     if voice_upload is not None:
@@ -859,7 +892,7 @@ with tab_scenes:
                     edit_image_file = st.file_uploader(
                         "Ou remplacer par une nouvelle image (facultatif)",
                         type=["png", "jpg", "jpeg", "webp"],
-                        key="edit_image_file"
+                        key=f"edit_image_file_{st.session_state.labo_epoch}"
                     )
 
                     edit_script = st.text_area(

@@ -411,6 +411,32 @@ def test_nouveau_projet_est_vide(workspace):
     assert at.session_state["voice"] == {"audio": "", "cuts": []}
 
 
+def test_nouveau_projet_vide_les_widgets_du_labo(workspace):
+    at = _app_with_scenes()
+
+    next(t for t in at.text_input if (t.key or "") == "gen_text").set_value("Une idée")
+    next(t for t in at.text_area if (t.key or "") == "labo_script").set_value("Ancienne narration")
+    at = at.run()
+
+    at = next(b for b in at.button if "Nouveau projet" in b.label).click().run()
+
+    assert at.exception == []
+
+    assert [t.value for t in at.text_input if t.key == "gen_text"] == [""]
+    assert [t.value for t in at.text_area if t.key == "labo_script"] == [""]
+    assert [s.value for s in at.selectbox if s.key == "gen_picto"] == ["aucun"]
+    assert [s.value for s in at.selectbox if s.key == "global_style"] == ["Whiteboard"]
+
+    # le nom du film suit le nouveau projet
+    assert [t.value for t in at.text_input if t.key == "export_name"] == ["Mon film"]
+
+    # les uploaders ont une nouvelle clé et repartent vraiment vides
+    assert at.session_state["labo_epoch"] == 1
+    assert at.session_state["studio_upload_1"] == []
+    assert "studio_upload_0" not in at.session_state
+    assert "delete_confirm_1" not in at.session_state
+
+
 def test_supprimer_le_projet_courant_vide_le_storyboard(workspace):
     at = _app_with_scenes()
     at = next(b for b in at.button if "Enregistrer maintenant" in b.label).click().run()

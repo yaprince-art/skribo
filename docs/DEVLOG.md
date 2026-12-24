@@ -577,3 +577,27 @@ Le balayage ordonné haut → bas fatigue l'œil ; la main doit aller un peu par
 ## Vérifications
 
 * 10 tests speedpaint passent ; rendu mi-parcours contrôlé à l'œil (touches éparpillées sur toute l'image).
+
+# DEVLOG — Nouveau projet : le Labo repart vraiment à vide
+
+## Date
+
+24 décembre 2026
+
+## Le retour
+
+Après « Nouveau projet », les éléments du Labo du projet précédent restaient affichés.
+
+## Cause
+
+Les widgets Streamlit gardent leur état en session : gen_text, gen_picto, les uploaders, le formulaire d'ajout, etc. start_blank_project ne vidait que scenes / voice et deux clés d'uploader ; le reste revenait à l'écran suivant (aperçu du visuel généré, texte, champs remplis).
+
+## Réalisé
+
+* reset_project_widgets() : vide PROJECT_WIDGET_KEYS (Labo générateur, formulaire d'ajout, style global, script importé, édition, nom du film, fps, main, vitesse, sous-titres), purge delete_confirm_* et cut_end_*, remet imported_uploads à vide et incrémente labo_epoch.
+* Les file_uploaders (studio_upload, labo_voice_upload, {prefix}_image_file, edit_image_file) utilisent une clé suffixée par labo_epoch : un nouveau widget vide à chaque changement de projet (leur état navigateur résiste à un simple pop).
+* reset_project_widgets() est aussi appelé à l'ouverture d'un projet (open_project).
+
+## Vérifications
+
+* 189 tests passent, dont test_nouveau_projet_vide_les_widgets_du_labo (gen_text vide, labo_script vide, gen_picto aucun, global_style Whiteboard, export_name = nouveau projet, uploader sur une clé neuve et vide).
