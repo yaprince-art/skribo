@@ -45,6 +45,10 @@ Puis ouvrir <http://localhost:8501>.
 **À lancer depuis la racine du projet** : les images, les projets et les
 exports sont référencés par des chemins relatifs.
 
+**Après une mise à jour du code** : fermer la fenêtre du serveur (Ctrl+C) et
+relancer. Un simple F5 dans le navigateur relance l'app mais les modules
+Python déjà importés restent l'ancienne version en mémoire.
+
 ## Tester
 
 ```powershell
