@@ -164,6 +164,7 @@ def add_scene(title, duration, style, image, caption=""):
     }
 
     scenes.append(scene)
+    sync_scenes_to_voice()
     persist()
 
     return scene
@@ -180,7 +181,7 @@ def image_choices(current=""):
 
 
 def image_selector(label, current="", disabled=False, key=None):
-    """Liste déroulante des images disponibles."""
+    """Liste déroulante des images disponibles (nom de fichier lisible)."""
     options = image_choices(current)
     index = options.index(current) if current in options else 0
 
@@ -189,7 +190,8 @@ def image_selector(label, current="", disabled=False, key=None):
         options,
         index=index,
         disabled=disabled,
-        key=key
+        key=key,
+        format_func=lambda path: Path(path).name if path else "(aucune image)"
     )
 
 
@@ -219,6 +221,80 @@ def audio_total(path):
         return float(_audio_total(str(p), stat.st_mtime, stat.st_size))
     except Exception:
         return 0.0
+
+
+def voice_boundaries(total, count):
+    """Bornes (count + 1) du découpage séquentiel de la voix.
+
+    Les coupes vont toujours dans l'ordre des scènes : la scène i occupe
+    [borne i, borne i+1]. Si le nombre de coupes ne correspond plus au
+    nombre de scènes (ajout / suppression), on ajuste :
+      - scène ajoutée : on coupe le dernier segment en son milieu ;
+      - scène supprimée : on retire la dernière coupe.
+    """
+    voice = st.session_state.voice
+
+    cuts = sorted({
+        round(float(cut), 2)
+        for cut in voice.get("cuts", [])
+        if 0 < float(cut) < total
+    })
+
+    wanted = max(0, count - 1)
+
+    while len(cuts) > wanted:
+        cuts.pop()
+
+    while len(cuts) < wanted:
+        last = cuts[-1] if cuts else 0.0
+        cuts.append(round((last + total) / 2, 2))
+
+    voice["cuts"] = cuts
+
+    return [0.0] + cuts + [total]
+
+
+def sync_scenes_to_voice():
+    """Applique le découpage séquentiel de la voix aux scènes."""
+    voice = st.session_state.voice
+    path = voice.get("audio") or ""
+
+    if not path or not Path(path).exists():
+        return
+
+    total = audio_total(path)
+
+    if total <= 0:
+        return
+
+    bounds = voice_boundaries(total, len(st.session_state.scenes))
+
+    for index, scene in enumerate(st.session_state.scenes):
+        scene["audio"] = path
+        scene["audio_start"] = round(bounds[index], 3)
+        scene["audio_end"] = round(bounds[index + 1], 3)
+
+
+def pick_cuts(candidates, total, count):
+    """Choisit `count - 1` coupes parmi les silences, au plus près du partage égal."""
+    wanted = max(0, count - 1)
+
+    if wanted == 0:
+        return []
+
+    candidates = sorted({round(c, 2) for c in candidates if 0 < c < total})
+    chosen = []
+
+    for index in range(1, count):
+        target = total * index / count
+        remaining = [c for c in candidates if c not in chosen]
+
+        if remaining:
+            chosen.append(min(remaining, key=lambda c: abs(c - target)))
+        else:
+            chosen.append(round(target, 2))
+
+    return sorted({round(c, 2) for c in chosen})[:wanted]
 
 
 def scene_voice_length(scene):
@@ -455,9 +531,15 @@ def add_scene_form(prefix):
             )
             new_image = image_selector(
                 "Image de la scène",
-                current="assets/images/Nur.jpeg",
+                current="",
                 key=f"{prefix}_image"
             )
+
+        new_image_file = st.file_uploader(
+            "Ou importer une nouvelle image (facultatif)",
+            type=["png", "jpg", "jpeg", "webp"],
+            key=f"{prefix}_image_file"
+        )
 
         new_caption = st.text_input(
             "Titre affiché dans la vidéo (optionnel)",
@@ -468,16 +550,25 @@ def add_scene_form(prefix):
         submitted = st.form_submit_button("✅ Ajouter la scène au Storyboard")
 
     if submitted:
+        image_path = new_image
+
+        if new_image_file is not None:
+            try:
+                image_path = store_upload(new_image_file.getvalue(), new_image_file.name)
+            except ProjectError as exc:
+                st.error(str(exc))
+                return
+
         if not new_title.strip():
             st.error("Le titre de la scène ne peut pas être vide.")
-        elif not new_image:
+        elif not image_path:
             st.error("Choisissez une image pour la scène.")
         else:
             add_scene(
                 new_title.strip(),
                 new_duration,
                 new_style,
-                new_image,
+                image_path,
                 caption=new_caption
             )
             st.success(f"Scène '{new_title}' ajoutée avec succès !")
@@ -487,6 +578,10 @@ def add_scene_form(prefix):
 # ============================================================
 # LES TROIS ONGLETS
 # ============================================================
+
+# Le découpage de la voix suit l'ordre des scènes (idempotent).
+sync_scenes_to_voice()
+
 
 tab_labo, tab_scenes, tab_realisateur = st.tabs(
     ["🎨 Labo", "🎬 Scènes", "🎥 Réalisateur"]
@@ -502,31 +597,58 @@ with tab_labo:
     st.subheader("🎨 Labo")
     st.caption("Les matières premières : importer une image, générer un visuel, importer la voix off.")
 
-    st.markdown("#### 📤 Importer une image")
+    st.markdown("#### 📤 Importer des images")
+    st.caption("Chaque image déposée devient une scène, dans l'ordre.")
 
-    uploaded_file = st.file_uploader(
-        "Fichier image",
+    uploaded_files = st.file_uploader(
+        "Fichiers image (plusieurs possibles)",
         type=["png", "jpg", "jpeg", "webp"],
+        accept_multiple_files=True,
         key="studio_upload"
     )
 
-    if uploaded_file is not None:
-        try:
-            stored_image = store_upload(uploaded_file.getvalue(), uploaded_file.name)
-        except ProjectError as exc:
-            st.error(str(exc))
-        else:
-            st.image(stored_image, width=260)
+    if "imported_uploads" not in st.session_state:
+        st.session_state["imported_uploads"] = set()
 
-            if st.button("➕ Créer une scène avec cette image", width="stretch", key="labo_img_scene"):
-                scene_title = (
-                    Path(uploaded_file.name).stem.replace("_", " ").strip()
-                    or "Nouvelle scène"
-                )
+    processed_uploads = st.session_state["imported_uploads"]
 
-                add_scene(scene_title, 2.0, STYLES[0], stored_image)
-                st.success(f"Scène « {scene_title} » créée.")
-                st.rerun()
+    if uploaded_files:
+        preview_paths = []
+        created_titles = []
+
+        for uploaded_file in uploaded_files:
+            try:
+                stored_image = store_upload(uploaded_file.getvalue(), uploaded_file.name)
+            except ProjectError as exc:
+                st.error(str(exc))
+                continue
+
+            preview_paths.append(stored_image)
+
+            if stored_image in processed_uploads:
+                continue
+
+            processed_uploads.add(stored_image)
+            scene_title = (
+                Path(uploaded_file.name).stem.replace("_", " ").strip()
+                or "Nouvelle scène"
+            )
+            add_scene(scene_title, 2.0, STYLES[0], stored_image)
+            created_titles.append(scene_title)
+
+        if created_titles:
+            st.success(
+                f"{len(created_titles)} scène(s) créée(s) : "
+                + ", ".join(created_titles)
+            )
+
+        for start in range(0, len(preview_paths), 5):
+            cols = st.columns(5)
+            for col, path in zip(cols, preview_paths[start:start + 5]):
+                with col:
+                    st.image(path, width="stretch")
+    else:
+        st.session_state["imported_uploads"] = set()
 
     st.divider()
     st.markdown("#### 🎨 Générer un visuel")
@@ -664,119 +786,6 @@ with tab_scenes:
     st.divider()
 
     # ----------------------------------------------------------
-    # Voix off : forme d'onde, points de coupe, segments
-    # ----------------------------------------------------------
-
-    voice = st.session_state.voice
-    voice_path = voice.get("audio", "")
-
-    if voice_path and Path(voice_path).exists():
-        total_voice = audio_total(voice_path)
-
-        if total_voice > 0:
-            cuts = sorted(cut for cut in voice.get("cuts", []) if 0 < cut < total_voice)
-            segments = voice_segments(voice, total_voice)
-
-            st.markdown("#### 🎙 Voix off")
-            st.caption(
-                f"{len(cuts) + 1} segment(s) · durée totale {total_voice:.1f} s. "
-                "Les traits rouges sont les points de coupe."
-            )
-
-            stat = Path(voice_path).stat()
-            peaks = _peaks(voice_path, stat.st_mtime, stat.st_size)
-
-            st.image(
-                waveform_image(peaks, cuts=cuts, duration=total_voice),
-                width="stretch"
-            )
-
-            col_v1, col_v2 = st.columns(2)
-
-            with col_v1:
-                if st.button("✂️ Couper aux silences", width="stretch", key="cut_silences"):
-                    try:
-                        proposed = silence_cuts(voice_path)
-                    except Exception as exc:
-                        st.error(f"Détection impossible : {exc}")
-                    else:
-                        kept = sorted({round(c, 2) for c in proposed if 0 < c < total_voice})
-
-                        if kept:
-                            st.session_state.voice["cuts"] = kept
-                            persist()
-                            st.rerun()
-                        else:
-                            st.info("Aucun silence détecté dans cette voix off.")
-
-            with col_v2:
-                if st.button("🧹 Effacer les coupes", width="stretch", key="clear_cuts"):
-                    st.session_state.voice["cuts"] = []
-                    persist()
-                    st.rerun()
-
-            with st.form("add_cut_form"):
-                new_cut = st.number_input(
-                    "Couper à (secondes)",
-                    min_value=0.1,
-                    max_value=float(max(0.1, total_voice - 0.1)),
-                    step=0.1,
-                    value=float(round(total_voice / 2, 1)),
-                    key="new_cut_position"
-                )
-
-                if st.form_submit_button("➕ Ajouter une coupe"):
-                    st.session_state.voice["cuts"] = sorted(
-                        set(cuts) | {round(float(new_cut), 2)}
-                    )
-                    persist()
-                    st.rerun()
-
-            for index, cut in enumerate(cuts):
-                col_c1, col_c2 = st.columns([4, 1])
-                col_c1.write(f"Coupe {index + 1} — {cut:.2f} s")
-
-                if col_c2.button("🗑", key=f"del_cut_{index}"):
-                    remaining = [value for value in cuts if value != cut]
-                    st.session_state.voice["cuts"] = remaining
-                    persist()
-                    st.rerun()
-
-            for index, (start, end) in enumerate(segments, start=1):
-                play_segment(
-                    voice_path,
-                    start,
-                    end,
-                    f"▶ Écouter le segment {index} ({start:.1f} → {end:.1f} s)"
-                )
-
-            if st.button(
-                "🎯 Répartir ces segments sur les scènes",
-                type="primary",
-                width="stretch",
-                key="apply_segments"
-            ):
-                for index, scene in enumerate(st.session_state.scenes):
-                    if index < len(segments):
-                        scene["audio"] = voice_path
-                        scene["audio_start"] = round(segments[index][0], 3)
-                        scene["audio_end"] = round(segments[index][1], 3)
-                    else:
-                        scene["audio"] = ""
-                        scene["audio_start"] = 0.0
-                        scene["audio_end"] = None
-
-                persist()
-                st.success("Segments répartis : le segment 1 va à la scène 1, etc.")
-                st.rerun()
-        else:
-            st.warning("La voix off importée est illisible ou vide.")
-    else:
-        st.info("Aucune voix off importée. Importez-la dans l'onglet 🎨 Labo.")
-
-    st.divider()
-
-    # ----------------------------------------------------------
     # Édition d'une scène
     # ----------------------------------------------------------
 
@@ -822,6 +831,12 @@ with tab_scenes:
                             key="edit_image"
                         )
 
+                    edit_image_file = st.file_uploader(
+                        "Ou remplacer par une nouvelle image (facultatif)",
+                        type=["png", "jpg", "jpeg", "webp"],
+                        key="edit_image_file"
+                    )
+
                     edit_caption = st.text_input(
                         "Titre affiché dans la vidéo (optionnel)",
                         value=scene_to_edit.get("caption", ""),
@@ -843,22 +858,35 @@ with tab_scenes:
                         )
 
                 if save_edits:
-                    if not edit_title.strip():
-                        st.error("Le titre de la scène ne peut pas être vide.")
-                    elif not edit_image:
-                        st.error("Choisissez une image pour la scène.")
-                    else:
-                        scene_to_edit["title"] = edit_title.strip()
-                        scene_to_edit["duration"] = float(edit_duration)
-                        scene_to_edit["style"] = edit_style
-                        scene_to_edit["image"] = edit_image
-                        scene_to_edit["caption"] = edit_caption.strip()
+                    image_value = edit_image
 
-                        st.session_state.editing_scene_id = None
-                        persist()
+                    if edit_image_file is not None:
+                        try:
+                            image_value = store_upload(
+                                edit_image_file.getvalue(),
+                                edit_image_file.name
+                            )
+                        except ProjectError as exc:
+                            st.error(str(exc))
+                            image_value = None
 
-                        st.success(f"Scène '{edit_title}' mise à jour.")
-                        st.rerun()
+                    if image_value is not None:
+                        if not edit_title.strip():
+                            st.error("Le titre de la scène ne peut pas être vide.")
+                        elif not image_value:
+                            st.error("Choisissez une image pour la scène.")
+                        else:
+                            scene_to_edit["title"] = edit_title.strip()
+                            scene_to_edit["duration"] = float(edit_duration)
+                            scene_to_edit["style"] = edit_style
+                            scene_to_edit["image"] = image_value
+                            scene_to_edit["caption"] = edit_caption.strip()
+
+                            st.session_state.editing_scene_id = None
+                            persist()
+
+                            st.success(f"Scène '{edit_title}' mise à jour.")
+                            st.rerun()
 
                 if cancel_edits:
                     st.session_state.editing_scene_id = None
@@ -876,6 +904,13 @@ with tab_scenes:
 
     scenes = st.session_state.scenes
     total_scenes = len(scenes)
+
+    ids = [scene["id"] for scene in scenes]
+
+    if st.session_state.get("selected_scene_id") not in ids:
+        st.session_state.selected_scene_id = ids[0] if ids else None
+
+    selected_id = st.session_state.selected_scene_id
     MAX_COLS_PER_ROW = 4
 
     if total_scenes > 0:
@@ -918,13 +953,15 @@ with tab_scenes:
                                 persist()
                                 st.rerun()
 
-                            play_segment(
-                                scene["audio"],
-                                float(scene.get("audio_start") or 0.0),
-                                scene["audio_end"] if scene.get("audio_end") is not None
-                                else scene_voice_length(scene) + float(scene.get("audio_start") or 0.0),
-                                f"▶ Écouter la voix — {scene['id']}"
-                            )
+                        if scene["id"] == selected_id:
+                            st.markdown("✅ **Scène sélectionnée**")
+                        elif st.button(
+                            "🎯 Sélectionner",
+                            key=f"select_scene_{scene['id']}",
+                            width="stretch"
+                        ):
+                            st.session_state.selected_scene_id = scene["id"]
+                            st.rerun()
 
                         col_left, col_right = st.columns(2)
 
@@ -939,6 +976,7 @@ with tab_scenes:
                                 scenes[actual_index - 1], scenes[actual_index] = (
                                     scenes[actual_index], scenes[actual_index - 1]
                                 )
+                                sync_scenes_to_voice()
                                 persist()
                                 st.rerun()
 
@@ -953,6 +991,7 @@ with tab_scenes:
                                 scenes[actual_index + 1], scenes[actual_index] = (
                                     scenes[actual_index], scenes[actual_index + 1]
                                 )
+                                sync_scenes_to_voice()
                                 persist()
                                 st.rerun()
 
@@ -990,12 +1029,145 @@ with tab_scenes:
                                         if s["id"] != scene["id"]
                                     ]
                                     st.session_state[delete_key] = False
+                                    sync_scenes_to_voice()
                                     persist()
 
                                     st.success(f"Scène '{scene['title']}' supprimée.")
                                     st.rerun()
     else:
         st.warning("Le storyboard est vide. Ajoutez une scène pour commencer.")
+
+    # ----------------------------------------------------------
+    # Voix off — placée SOUS les scènes
+    # ----------------------------------------------------------
+
+    st.divider()
+    st.markdown("#### 🎙 Voix off — découpage")
+
+    voice = st.session_state.voice
+    voice_path = voice.get("audio", "")
+
+    if not voice_path or not Path(voice_path).exists():
+        st.info("Aucune voix off importée. Importez-la dans l'onglet 🎨 Labo.")
+    else:
+        total_voice = audio_total(voice_path)
+
+        if total_voice <= 0:
+            st.warning("La voix off importée est illisible ou vide.")
+        elif not scenes:
+            st.info("Ajoutez d'abord une scène.")
+        else:
+            bounds = voice_boundaries(total_voice, total_scenes)
+            selected_index = ids.index(selected_id) if selected_id in ids else 0
+            start, end = bounds[selected_index], bounds[selected_index + 1]
+
+            st.caption(
+                "Sélectionnez une scène ci-dessus : sa portion de voix s'allume. "
+                "Le découpage suit l'ordre des scènes."
+            )
+
+            stat = Path(voice_path).stat()
+            peaks = _peaks(voice_path, stat.st_mtime, stat.st_size)
+
+            st.image(
+                waveform_image(
+                    peaks,
+                    cuts=voice["cuts"],
+                    duration=total_voice,
+                    highlight=(start, end)
+                ),
+                width="stretch"
+            )
+
+            selected_scene = scenes[selected_index]
+
+            st.markdown(
+                f"**Scène {selected_index + 1} · {selected_scene['title']}** — "
+                f"voix de {start:.1f} s à {end:.1f} s ({end - start:.1f} s)"
+            )
+
+            if selected_index < total_scenes - 1:
+                with st.form("cut_form"):
+                    new_end = st.number_input(
+                        "Fin de la voix de cette scène (secondes)",
+                        min_value=round(start + 0.1, 2),
+                        max_value=round(total_voice - 0.1, 2),
+                        value=float(round(end, 2)),
+                        step=0.1,
+                        key=f"cut_end_{selected_id}_{round(end, 2)}"
+                    )
+
+                    if st.form_submit_button("✂️ Appliquer cette coupe"):
+                        cuts = list(voice["cuts"])
+                        new_value = round(float(new_end), 2)
+
+                        if (
+                            selected_index < len(cuts) - 1
+                            and new_value >= cuts[selected_index + 1]
+                        ):
+                            # On dépasse la borne suivante : on répartit le reste.
+                            cuts[selected_index] = new_value
+                            remaining = len(cuts) - selected_index - 1
+
+                            for step in range(1, remaining + 1):
+                                cuts[selected_index + step] = round(
+                                    new_value
+                                    + (total_voice - new_value) * step / (remaining + 1),
+                                    2
+                                )
+                        else:
+                            cuts[selected_index] = new_value
+
+                        voice["cuts"] = sorted(cuts)
+                        sync_scenes_to_voice()
+                        persist()
+                        st.rerun()
+            else:
+                st.caption("Dernière scène : sa voix va jusqu'à la fin du fichier.")
+
+            col_a, col_b = st.columns(2)
+
+            with col_a:
+                play_segment(voice_path, start, end, "▶ Écouter ce segment")
+
+            with col_b:
+                if st.button(
+                    "⏱ Ajuster la durée de cette scène",
+                    key="fit_selected_scene",
+                    width="stretch"
+                ):
+                    selected_scene["duration"] = round(end - start + 0.25, 2)
+                    persist()
+                    st.rerun()
+
+            col_c1, col_c2 = st.columns(2)
+
+            with col_c1:
+                if st.button("✂️ Couper aux silences", width="stretch", key="cut_silences"):
+                    try:
+                        candidates = silence_cuts(voice_path)
+                    except Exception as exc:
+                        st.error(f"Détection impossible : {exc}")
+                    else:
+                        picked = pick_cuts(candidates, total_voice, total_scenes)
+
+                        if picked:
+                            voice["cuts"] = picked
+                            sync_scenes_to_voice()
+                            persist()
+                            st.rerun()
+                        else:
+                            st.info("Aucun silence détecté dans cette voix off.")
+
+            with col_c2:
+                if st.button("⚖️ Répartir également", width="stretch", key="even_cuts"):
+                    voice["cuts"] = [
+                        round(total_voice * index / total_scenes, 2)
+                        for index in range(1, total_scenes)
+                    ]
+                    sync_scenes_to_voice()
+                    persist()
+                    st.rerun()
 
 
 # ============================================================

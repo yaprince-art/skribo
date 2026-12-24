@@ -131,22 +131,35 @@ def extract_clip(source, start, end, destination):
     return destination
 
 
-def waveform_image(peaks, width=900, height=110, cuts=None, duration=1.0):
-    """Dessine la forme d'onde et les points de coupe (image PIL)."""
+def waveform_image(peaks, width=900, height=110, cuts=None, duration=1.0, highlight=None):
+    """Dessine la forme d'onde et les points de coupe (image PIL).
+
+    `highlight` = (début, fin) en secondes : la portion d'une scène est
+    mise en couleur, le reste est estompé.
+    """
     image = Image.new("RGB", (width, height), (255, 255, 255))
     draw = ImageDraw.Draw(image)
 
     count = max(1, len(peaks))
     middle = height // 2
+    dim = (196, 196, 210)
 
     for index, value in enumerate(peaks):
         bar = int(value * (height - 8) / 2)
         x = int(index * width / count)
 
+        color = WAVE_COLOR
+
+        if highlight is not None and duration > 0:
+            moment = (index + 0.5) / count * duration
+
+            if not (highlight[0] <= moment <= highlight[1]):
+                color = dim
+
         if bar > 0:
             draw.line(
                 [(x, middle - bar), (x, middle + bar)],
-                fill=WAVE_COLOR,
+                fill=color,
                 width=max(1, width // count)
             )
 

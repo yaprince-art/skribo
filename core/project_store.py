@@ -347,10 +347,14 @@ def load_last_project():
 # ------------------------------------------------------------------
 
 def available_images():
-    """Images utilisables dans une scène (assets + imports + générées)."""
+    """Images utilisables dans une scène : imports + visuels générés.
+
+    Les assets internes (logo, main, image d'exemple) n'en font pas partie :
+    ce ne sont pas des choix de scène.
+    """
     images = []
 
-    for folder in (IMAGES_DIR, UPLOADS_DIR, GENERATED_DIR):
+    for folder in (UPLOADS_DIR, GENERATED_DIR):
         if not folder.exists():
             continue
 
@@ -377,13 +381,23 @@ def store_upload(data, filename):
     digest = hashlib.sha1(data).hexdigest()[:12]
     _ensure_dir(UPLOADS_DIR)
 
-    destination = UPLOADS_DIR / f"{digest}{suffix}"
+    # Même contenu déjà importé : on réutilise le fichier (dédoublonnage).
+    for existing in UPLOADS_DIR.glob(f"*-{digest}{suffix}"):
+        return existing.as_posix()
 
-    if not destination.exists():
-        try:
-            destination.write_bytes(data)
-        except OSError as exc:
-            raise ProjectError(f"Impossible d'enregistrer l'image : {exc}") from exc
+    legacy = UPLOADS_DIR / f"{digest}{suffix}"
+
+    if legacy.exists():
+        return legacy.as_posix()
+
+    # Nom lisible : le nom d'origine (nettoyé) précède l'empreinte.
+    stem = slugify(Path(str(filename or "image")).stem) or "image"
+    destination = UPLOADS_DIR / f"{stem}-{digest}{suffix}"
+
+    try:
+        destination.write_bytes(data)
+    except OSError as exc:
+        raise ProjectError(f"Impossible d'enregistrer l'image : {exc}") from exc
 
     return destination.as_posix()
 

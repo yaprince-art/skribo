@@ -398,3 +398,37 @@ la main en progress x nombre de points. Un trait de 850 points et un trait de
   * répartition des segments sur les scènes depuis l'interface,
   * « Ajuster la durée à la voix »,
   * test_hand.py : la pointe est sur l'encre.
+
+
+# DEVLOG — Retours testeurs : import multiple, sélecteur d'images, voix sous les scènes
+
+## Date
+
+24 décembre 2026
+
+## Réalisé
+
+* Labo : import de plusieurs images d'un coup (accept_multiple_files). Chaque image
+  déposée crée immédiatement une scène (titre = nom du fichier). Dédoublonnage par
+  empreinte via st.session_state.imported_uploads.
+* Sélecteur d'images : available_images() ne propose plus que les imports et les
+  visuels générés (logo.png, hand.png, Nur.jpeg retirés). Noms lisibles
+  (<nom>-<hash>.jpg) via store_upload. Plus de présélection de Nur.jpeg.
+* Formulaire « Ajouter une scène » et formulaire d'édition : champ d'import d'image
+  directement dans le formulaire.
+* Onglet Scènes réorganisé : cartes en haut (avec bouton « Sélectionner »),
+  panneau voix en dessous. La forme d'onde met en évidence la portion de la scène
+  sélectionnée. Champ « Fin de la voix de cette scène » + « Appliquer cette coupe ».
+* Découpage séquentiel automatique : plus de bouton « Répartir ». Le chargement,
+  l'ajout, la suppression et la réorganisation des scènes synchronisent les bornes
+  (voice.cuts) sur les scènes. Si le nombre de coupes ne correspond plus, on coupe
+  ou fusionne le dernier intervalle.
+* « Couper aux silences » choisit n-1 coupes parmi les silences, au plus près
+  d'un partage égal. « Répartir également » réinitialise le découpage.
+* Le bouton « Ajuster la durée à la voix » existe sur chaque carte et dans le panneau.
+
+## Vérifications
+
+* 155 tests passent (149 rapides + 6 lents).
+* Sur le vrai projet local (2 scènes, voix 54,9 s, coupe 27,6 s) : au chargement,
+  scène 1 -> 0..27,6 s, scène 2 -> 27,6..54,85 s.

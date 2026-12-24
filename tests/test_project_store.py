@@ -208,6 +208,7 @@ def test_upload_image_dedoublonne(workspace):
 
     assert first == second
     assert first.startswith("assets/uploads/")
+    assert Path(first).name.startswith("photo-")
     assert len(list(Path("assets/uploads").iterdir())) == 1
 
 
@@ -238,7 +239,10 @@ def test_images_disponibles(workspace):
     from core.generator import generate_image, save_generated
 
     generated = save_generated(generate_image(text="Test"), "test-image")
+    stored = store_upload((Path("assets/images/Nur.jpeg")).read_bytes(), "ma-photo.jpg")
     images = available_images()
 
-    assert "assets/images/Nur.jpeg" in images
     assert generated in images
+    assert stored in images
+    # les ressources internes de l'application ne sont pas des choix de scène
+    assert not any(path.startswith("assets/images/") for path in images)

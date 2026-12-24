@@ -18,6 +18,14 @@ def _submit(at, form_prefix):
     )
 
 
+def _seed_upload():
+    """Dépose une image « utilisateur » dans assets/uploads (fixture)."""
+    Path("assets/uploads").mkdir(parents=True, exist_ok=True)
+    Path("assets/uploads/photo-test.jpeg").write_bytes(
+        Path("assets/images/Nur.jpeg").read_bytes()
+    )
+
+
 def test_ecran_se_lance(workspace):
     at = run_app()
 
@@ -31,6 +39,7 @@ def test_trois_onglets(workspace):
 
 
 def test_ajout_de_scene_depuis_labo(workspace):
+    _seed_upload()
     at = run_app()
 
     next(t for t in at.text_input if (t.key or "") == "labo_title").set_value("Ma scène")
@@ -42,6 +51,7 @@ def test_ajout_de_scene_depuis_labo(workspace):
 
 
 def test_ajout_de_scene_depuis_scenes(workspace):
+    _seed_upload()
     at = run_app()
 
     next(t for t in at.text_input if (t.key or "") == "scenes_title").set_value("Autre scène")
@@ -204,13 +214,12 @@ def _with_voice(at, path, cuts):
     return at.run()
 
 
-def test_repartir_les_segments_sur_les_scenes(workspace, tmp_path):
+def test_la_voix_se_repartit_sur_les_scenes(workspace, tmp_path):
+    """Le découpage séquentiel s'applique tout seul, sans bouton « Répartir »."""
     audio = make_audio(tmp_path / "voix.mp3", seconds=1.8)
 
     at = run_app()
     at = _with_voice(at, audio, [0.6, 1.2])
-
-    at = next(b for b in at.button if b.key == "apply_segments").click().run()
 
     scenes = at.session_state["scenes"]
 
@@ -221,7 +230,33 @@ def test_repartir_les_segments_sur_les_scenes(workspace, tmp_path):
     assert scenes[1]["audio_start"] == pytest.approx(0.6, abs=0.02)
     assert scenes[1]["audio_end"] == pytest.approx(1.2, abs=0.02)
 
-    assert scenes[2]["audio_end"] is not None
+    assert scenes[2]["audio_start"] == pytest.approx(1.2, abs=0.02)
+
+    from core.audio_track import audio_duration
+
+    assert scenes[2]["audio_end"] == pytest.approx(audio_duration(audio), abs=0.02)
+
+
+def test_selectionner_une_scene_et_deplacer_sa_fin(workspace, tmp_path):
+    audio = make_audio(tmp_path / "voix.mp3", seconds=3.0)
+
+    at = run_app()
+    at = _with_voice(at, audio, [1.0, 2.0])
+
+    # La scène 1 est sélectionnée par défaut ; on passe à la scène 2.
+    at = next(b for b in at.button if b.key == "select_scene_2").click().run()
+
+    champ = next(n for n in at.number_input if (n.key or "").startswith("cut_end_2"))
+    assert champ.value == pytest.approx(2.0, abs=0.05)
+
+    champ.set_value(2.5)
+    at = next(b for b in at.button if "Appliquer cette coupe" in b.label).click().run()
+
+    scenes = at.session_state["scenes"]
+
+    assert scenes[1]["audio_end"] == pytest.approx(2.5, abs=0.05)
+    assert scenes[2]["audio_start"] == pytest.approx(2.5, abs=0.05)
+    assert scenes[2]["audio_end"] == pytest.approx(3.0, abs=0.05)
 
 
 def test_ajuster_duree_a_la_voix(workspace, tmp_path):
