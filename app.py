@@ -28,6 +28,7 @@ from core.generator import (
     save_generated,
 )
 from core.paths import OUTPUT_DIR, TEMP_DIR, describe
+from core.script_import import parse_script
 from core.project_store import (
     ProjectError,
     available_images,
@@ -144,7 +145,7 @@ def open_project(slug):
     st.session_state.project_notice = f"Projet « {project['name']} » ouvert."
 
 
-def add_scene(title, duration, style, image, caption=""):
+def add_scene(duration, style, image, script=""):
     """Ajoute une scène au storyboard et sauvegarde."""
     scenes = st.session_state.scenes
 
@@ -152,11 +153,10 @@ def add_scene(title, duration, style, image, caption=""):
 
     scene = {
         "id": new_id,
-        "title": title,
         "duration": float(duration),
         "style": style,
         "image": image,
-        "caption": str(caption or "").strip(),
+        "script": str(script or "").strip(),
         "audio": "",
         "audio_start": 0.0,
         "audio_end": None
@@ -240,6 +240,10 @@ def voice_boundaries(total, count):
     })
 
     wanted = max(0, count - 1)
+
+    # Aucune coupe (voix qui vient d'être importée) : partage à parts égales.
+    if not cuts and wanted > 0:
+        cuts = [round(total * i / count, 2) for i in range(1, count)]
 
     while len(cuts) > wanted:
         cuts.pop()
@@ -524,11 +528,6 @@ def add_scene_form(prefix):
         col_f1, col_f2 = st.columns(2)
 
         with col_f1:
-            new_title = st.text_input(
-                "Titre de la scène",
-                value="Nouvelle scène",
-                key=f"{prefix}_title"
-            )
             new_duration = st.number_input(
                 "Durée (secondes)",
                 min_value=0.5,
@@ -555,10 +554,11 @@ def add_scene_form(prefix):
             key=f"{prefix}_image_file"
         )
 
-        new_caption = st.text_input(
-            "Titre affiché dans la vidéo (optionnel)",
+        new_script = st.text_area(
+            "Texte de la narration (optionnel)",
             value="",
-            key=f"{prefix}_caption"
+            height=90,
+            key=f"{prefix}_script"
         )
 
         submitted = st.form_submit_button("✅ Ajouter la scène au Storyboard")
@@ -573,19 +573,11 @@ def add_scene_form(prefix):
                 st.error(str(exc))
                 return
 
-        if not new_title.strip():
-            st.error("Le titre de la scène ne peut pas être vide.")
-        elif not image_path:
+        if not image_path:
             st.error("Choisissez une image pour la scène.")
         else:
-            add_scene(
-                new_title.strip(),
-                new_duration,
-                new_style,
-                image_path,
-                caption=new_caption
-            )
-            st.success(f"Scène '{new_title}' ajoutée avec succès !")
+            add_scene(new_duration, new_style, image_path, script=new_script)
+            st.success("Scène ajoutée au storyboard.")
             st.rerun()
 
 
@@ -628,7 +620,7 @@ with tab_labo:
 
     if uploaded_files:
         preview_paths = []
-        created_titles = []
+        created_count = 0
 
         for uploaded_file in uploaded_files:
             try:
@@ -643,18 +635,11 @@ with tab_labo:
                 continue
 
             processed_uploads.add(stored_image)
-            scene_title = (
-                Path(uploaded_file.name).stem.replace("_", " ").strip()
-                or "Nouvelle scène"
-            )
-            add_scene(scene_title, 2.0, STYLES[0], stored_image)
-            created_titles.append(scene_title)
+            add_scene(2.0, STYLES[0], stored_image)
+            created_count += 1
 
-        if created_titles:
-            st.success(
-                f"{len(created_titles)} scène(s) créée(s) : "
-                + ", ".join(created_titles)
-            )
+        if created_count:
+            st.success(f"{created_count} scène(s) créée(s) depuis les images importées.")
 
         for start in range(0, len(preview_paths), 5):
             cols = st.columns(5)
@@ -707,11 +692,10 @@ with tab_labo:
                 generated,
                 gen_text or CAPTIONS.get(gen_picto, "visuel")
             )
-            scene_title = gen_text.strip() or CAPTIONS.get(gen_picto, "Visuel")
 
-            add_scene(scene_title, 2.0, STYLES[0], stored_generated)
+            add_scene(2.0, STYLES[0], stored_generated)
 
-            st.success(f"Scène « {scene_title} » créée avec le visuel généré.")
+            st.success("Scène créée avec le visuel généré.")
             st.rerun()
     else:
         st.info("Saisissez un texte ou choisissez un pictogramme pour voir l'aperçu.")
@@ -812,18 +796,19 @@ with tab_scenes:
         )
 
         if scene_to_edit:
+            edit_index = next(
+                (i for i, s in enumerate(st.session_state.scenes, start=1)
+                 if s["id"] == st.session_state.editing_scene_id),
+                0
+            )
+
             with st.container(border=True):
-                st.markdown(f"### ✏️ Modifier : {scene_to_edit['title']}")
+                st.markdown(f"### ✏️ Modifier — Scène {edit_index}")
 
                 with st.form("edit_scene_form"):
                     col_e1, col_e2 = st.columns(2)
 
                     with col_e1:
-                        edit_title = st.text_input(
-                            "Titre de la scène",
-                            value=scene_to_edit["title"],
-                            key="edit_title"
-                        )
                         edit_duration = st.number_input(
                             "Durée (secondes)",
                             min_value=0.5,
@@ -851,10 +836,11 @@ with tab_scenes:
                         key="edit_image_file"
                     )
 
-                    edit_caption = st.text_input(
-                        "Titre affiché dans la vidéo (optionnel)",
-                        value=scene_to_edit.get("caption", ""),
-                        key="edit_caption"
+                    edit_script = st.text_area(
+                        "Texte de la narration (script)",
+                        value=scene_to_edit.get("script", ""),
+                        height=120,
+                        key="edit_script"
                     )
 
                     col_submit, col_cancel = st.columns(2)
@@ -885,21 +871,18 @@ with tab_scenes:
                             image_value = None
 
                     if image_value is not None:
-                        if not edit_title.strip():
-                            st.error("Le titre de la scène ne peut pas être vide.")
-                        elif not image_value:
+                        if not image_value:
                             st.error("Choisissez une image pour la scène.")
                         else:
-                            scene_to_edit["title"] = edit_title.strip()
                             scene_to_edit["duration"] = float(edit_duration)
                             scene_to_edit["style"] = edit_style
                             scene_to_edit["image"] = image_value
-                            scene_to_edit["caption"] = edit_caption.strip()
+                            scene_to_edit["script"] = edit_script.strip()
 
                             st.session_state.editing_scene_id = None
                             persist()
 
-                            st.success(f"Scène '{edit_title}' mise à jour.")
+                            st.success(f"Scène {edit_index} mise à jour.")
                             st.rerun()
 
                 if cancel_edits:
@@ -911,6 +894,37 @@ with tab_scenes:
 
     with st.expander("➕ Ajouter une scène"):
         add_scene_form("scenes")
+
+    with st.expander("📋 Importer un script complet"):
+        st.caption(
+            "Collez votre script scénarisé (SCENE 1 / Narration : ...). "
+            "Chaque bloc remplira le texte de la scène correspondante."
+        )
+
+        script_import = st.text_area(
+            "Script scénarisé",
+            value="",
+            height=200,
+            key="script_import_text"
+        )
+
+        if st.button("📋 Répartir ce script dans les scènes", key="apply_full_script"):
+            blocks = parse_script(script_import)
+
+            if not blocks:
+                st.error("Aucun texte détecté dans le script.")
+            elif len(blocks) != len(st.session_state.scenes):
+                st.error(
+                    f"Le script contient {len(blocks)} scène(s), "
+                    f"le storyboard en a {len(st.session_state.scenes)}."
+                )
+            else:
+                for scene, block in zip(st.session_state.scenes, blocks):
+                    scene["script"] = block
+
+                persist()
+                st.session_state.project_notice = "Script réparti dans les scènes."
+                st.rerun()
 
     # ----------------------------------------------------------
     # Cartes des scènes
@@ -944,12 +958,11 @@ with tab_scenes:
                         else:
                             st.warning("Miniature introuvable")
 
-                        st.markdown(f"**{scene['title']}**")
-                        st.caption(f"📍 {actual_index + 1} / {total_scenes}")
+                        st.markdown(f"**Scène {actual_index + 1}**")
                         st.caption(f"⏱ {scene['duration']} s · ✏️ {scene['style']}")
 
-                        if scene.get("caption"):
-                            st.caption(f"🖊 {scene['caption'][:42]}")
+                        if scene.get("script"):
+                            st.caption(f"📝 {scene['script'][:60]}")
 
                         if scene.get("audio"):
                             voice_length = scene_voice_length(scene)
@@ -1046,7 +1059,7 @@ with tab_scenes:
                                     sync_scenes_to_voice()
                                     persist()
 
-                                    st.success(f"Scène '{scene['title']}' supprimée.")
+                                    st.success(f"Scène {actual_index + 1} supprimée.")
                                     st.rerun()
     else:
         st.warning("Le storyboard est vide. Ajoutez une scène pour commencer.")
@@ -1096,7 +1109,7 @@ with tab_scenes:
             selected_scene = scenes[selected_index]
 
             st.markdown(
-                f"**Scène {selected_index + 1} · {selected_scene['title']}** — "
+                f"**Scène {selected_index + 1}** — "
                 f"voix de {start:.1f} s à {end:.1f} s ({end - start:.1f} s)"
             )
 
@@ -1183,6 +1196,55 @@ with tab_scenes:
                     persist()
                     st.rerun()
 
+            if st.button(
+                "✂️ Découper la voix selon le script",
+                width="stretch",
+                key="cut_from_script"
+            ):
+                scripts = [str(s.get("script") or "").strip() for s in scenes]
+                missing = [str(i) for i, text in enumerate(scripts, start=1) if not text]
+
+                if missing:
+                    st.error(
+                        "Texte de narration manquant pour : "
+                        + ", ".join(f"Scène {i}" for i in missing)
+                    )
+                else:
+                    weights = [len(text) for text in scripts]
+                    total_chars = sum(weights) or 1
+
+                    try:
+                        candidates = silence_cuts(voice_path)
+                    except Exception:
+                        candidates = []
+
+                    picked = []
+                    cumulative = 0
+
+                    for i in range(1, total_scenes):
+                        cumulative += weights[i - 1]
+                        target = total_voice * cumulative / total_chars
+
+                        if candidates:
+                            nearest = min(candidates, key=lambda c: abs(c - target))
+
+                            if abs(nearest - target) <= 2.0:
+                                target = nearest
+
+                        picked.append(round(target, 2))
+
+                    for i in range(1, len(picked)):
+                        if picked[i] <= picked[i - 1]:
+                            picked[i] = round(picked[i - 1] + 0.1, 2)
+
+                    st.session_state.voice["cuts"] = picked
+                    sync_scenes_to_voice()
+                    persist()
+                    st.session_state.project_notice = (
+                        "Découpe selon le script appliquée (calée sur les silences)."
+                    )
+                    st.rerun()
+
 
 # ============================================================
 # ONGLET 3 — RÉALISATEUR
@@ -1227,6 +1289,13 @@ with tab_realisateur:
                 key="export_speed"
             )
 
+    export_subtitles = st.checkbox(
+        "Sous-titres (incrustés dans la vidéo)",
+        value=False,
+        key="export_subtitles",
+        help="Utilise le texte de narration de chaque scène (onglet Scènes)."
+    )
+
     launch_export = st.button(
         "🎬 Générer le film",
         type="primary",
@@ -1254,6 +1323,7 @@ with tab_realisateur:
                 with_hand=export_hand,
                 transition=st.session_state.project_transition,
                 speed=export_speed,
+                subtitles=export_subtitles,
                 progress=_on_progress
             )
         except ExportError as exc:
@@ -1272,7 +1342,7 @@ with tab_realisateur:
             st.session_state.export_result = infos
             st.session_state.export_signature = json.dumps(
                 [st.session_state.scenes, st.session_state.project_transition,
-                 export_fps, export_hand, export_speed],
+                 export_fps, export_hand, export_speed, export_subtitles],
                 ensure_ascii=False, default=str
             )
             st.success(
@@ -1309,14 +1379,14 @@ with tab_realisateur:
 
         for adjustment in result.get("adjustments") or []:
             st.info(
-                f"Scène « {adjustment['title']} » rallongée de "
+                f"Scène {adjustment['scene']} rallongée de "
                 f"{adjustment['from']} s à {adjustment['to']} s "
                 f"pour contenir sa voix ({adjustment['audio']} s)."
             )
 
         current_signature = json.dumps(
             [st.session_state.scenes, st.session_state.project_transition,
-             export_fps, export_hand, export_speed],
+             export_fps, export_hand, export_speed, export_subtitles],
             ensure_ascii=False, default=str
         )
 

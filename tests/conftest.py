@@ -79,11 +79,10 @@ def scene_factory(workspace):
     def build(index=1, **overrides):
         scene = {
             "id": index,
-            "title": f"Scène {index}",
             "duration": 1.0,
             "style": "Whiteboard",
             "image": "assets/images/Nur.jpeg",
-            "caption": "",
+            "script": "",
             "audio": "",
             "audio_start": 0.0,
             "audio_end": None,

@@ -463,3 +463,34 @@ Nouveau projet recopiait DEFAULT_SCENES (storyboard de démo) et le démarrage s
   - Nouveau projet = 0 scène,
   - supprimer le projet courant vide le storyboard.
 * Sur l'état local (projet supprimé) : l'app démarre, 0 scène, aucune exception.
+
+
+# DEVLOG — Script par scène, découpe automatique, sous-titres, retrait des titres
+
+## Date
+
+24 décembre 2026
+
+## Réalisé
+
+* Retrait des champs de scène « title » et « caption » : les cartes affichent « Scène N ».
+  Schéma de projet v5 (les anciens champs sont ignorés au chargement).
+* Champ « Texte de la narration (script) » par scène (formulaire d'édition et d'ajout).
+* Bloc « Importer un script complet » dans l'onglet Scènes : format SCENE n / Narration : ...,
+  parseur core/script_import.py (casse et accents tolérés, préfixe Narration optionnel,
+  repli un paragraphe = une scène).
+* Bouton « Découper la voix selon le script » : parts de caractères, calage de chaque
+  borne sur le silence le plus proche (2 s de tolérance). Mesuré sur l'audio « La justice »
+  (54,85 s) : bornes proportionnelles à 0,70 s max des silences réels.
+* Sous-titres incrustés (case dans le Réalisateur) : core/subtitles.py découpe chaque
+  texte en phrases de 80 caractères max, durée répartie au prorata des caractères.
+* Sans coupes, le partage de la voix entre les scènes est désormais égal (et non en
+  divisant toujours le dernier intervalle).
+
+## Vérifications
+
+* 171 tests passent (164 rapides + 7 lents).
+* Nouveaux tests : parseur de script, sous-titres (chunking, cues), import du script
+  dans l'interface, découpe selon le script, export avec sous-titres.
+* Projet local « Short 2_La justice » (6 scènes) chargé sans exception : champs title
+  et caption retirés, champ script ajouté, partage égal par défaut.

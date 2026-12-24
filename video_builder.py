@@ -23,6 +23,8 @@ from core.hand import get_current_tip, hand_size_for, overlay_hand
 from core.paths import TEMP_DIR
 from core.render import frame_count, painter_for, prepare_scene, style_look
 from core.text import draw_caption
+from core.subtitles import build_cues, cue_at
+from core.text import draw_caption
 from core.audio_track import audio_duration
 
 
@@ -46,32 +48,30 @@ def total_frames(scenes, fps, durations=None):
     return sum(frame_count(duration, fps) for duration in durations)
 
 
-def _prepare(scene, size):
+def _prepare(scene, size, number=1):
     """Prépare une scène, avec des messages d'erreur compréhensibles."""
     path = Path(scene["image"])
 
     if not path.exists():
-        raise ExportError(
-            f"Image introuvable pour la scène « {scene['title']} » : {path}"
-        )
+        raise ExportError(f"Image introuvable pour la scène {number} : {path}")
 
     try:
         sketch, strokes = prepare_scene(path, size)
     except Exception as exc:
         raise ExportError(
-            f"Impossible de préparer la scène « {scene['title']} » : {exc}"
+            f"Impossible de préparer la scène {number} : {exc}"
         ) from exc
 
     if not strokes:
         raise ExportError(
-            f"Aucun trait détecté dans la scène « {scene['title']} » : "
+            f"Aucun trait détecté dans la scène {number} : "
             "essayez une image plus contrastée."
         )
 
     return sketch, strokes
 
 
-def _scene_audio(scene):
+def _scene_audio(scene, number=1):
     """Bande son d'une scène : fichier importé + bornes début / fin.
 
     Retourne (durée du segment, {path, start, end}) ou (0.0, None).
@@ -86,15 +86,13 @@ def _scene_audio(scene):
     path = Path(imported)
 
     if not path.exists():
-        raise ExportError(
-            f"Voix off introuvable pour la scène « {scene['title']} » : {path}"
-        )
+        raise ExportError(f"Voix off introuvable pour la scène {number} : {path}")
 
     try:
         total = audio_duration(path)
     except Exception as exc:
         raise ExportError(
-            f"Impossible de lire l'audio de la scène « {scene['title']} » : {exc}"
+            f"Impossible de lire l'audio de la scène {number} : {exc}"
         ) from exc
 
     start = max(0.0, float(scene.get("audio_start") or 0.0))
@@ -104,7 +102,7 @@ def _scene_audio(scene):
 
     if end <= start:
         raise ExportError(
-            f"Segment de voix vide pour la scène « {scene['title']} » "
+            f"Segment de voix vide pour la scène {number} "
             f"({start} s → {end} s)."
         )
 
@@ -121,14 +119,14 @@ def plan_timeline(scenes):
     audios = []
     adjustments = []
 
-    for scene in scenes:
+    for number, scene in enumerate(scenes, start=1):
         duration = float(scene["duration"])
-        audio_duration, audio_info = _scene_audio(scene)
+        audio_duration, audio_info = _scene_audio(scene, number)
 
         if audio_duration and audio_duration + NARRATION_MARGIN > duration:
             needed = round(audio_duration + NARRATION_MARGIN, 2)
             adjustments.append({
-                "title": scene["title"],
+                "scene": number,
                 "from": duration,
                 "to": needed,
                 "audio": round(audio_duration, 2),
@@ -150,7 +148,7 @@ def _scene_frames(
     with_hand,
     thickness,
     style,
-    caption,
+    cues=None,
     fade_in=0,
     fade_out=0
 ):
@@ -187,8 +185,11 @@ def _scene_frames(
                 size=hand_size
             ).convert("RGB")
 
-        if caption:
-            frame = draw_caption(frame, caption, ink=CAPTION_INK)
+        if cues:
+            text = cue_at(cues, (index + 0.5) / count * duration)
+
+            if text:
+                frame = draw_caption(frame, text, ink=CAPTION_INK)
 
         if offset_x or offset_y:
             canvas = Image.new("RGB", (canvas_w, canvas_h), background)
@@ -218,6 +219,7 @@ def build_film(
     thickness=DEFAULT_THICKNESS,
     transition=DEFAULT_TRANSITION,
     speed=1.0,
+    subtitles=False,
     progress=None,
     temp_dir=None,
 ):
@@ -281,10 +283,15 @@ def build_film(
 
             report(
                 rendered / expected,
-                f"Préparation de la scène {index + 1}/{len(scenes)} : {scene['title']}"
+                f"Préparation de la scène {index + 1}/{len(scenes)}"
             )
 
-            sketch, strokes = _prepare(scene, size)
+            sketch, strokes = _prepare(scene, size, index + 1)
+
+            cues = None
+
+            if subtitles:
+                cues = build_cues(scene.get("script", ""), durations[index])
 
             fade_in = fade_frames if (transition == "fade" and not is_first) else 0
             fade_out = fade_frames if (transition == "fade" and not is_last) else 0
@@ -298,7 +305,7 @@ def build_film(
                 with_hand,
                 thickness,
                 scene.get("style", "Whiteboard"),
-                scene.get("caption", ""),
+                cues=cues,
                 fade_in=fade_in,
                 fade_out=fade_out
             ):
@@ -381,6 +388,7 @@ def build_film(
         "adjustments": adjustments,
         "transition": transition,
         "audio": bool(audio_clips),
+        "subtitles": bool(subtitles),
         "elapsed": round(elapsed, 2),
         "bytes": output_path.stat().st_size,
     }

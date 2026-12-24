@@ -31,7 +31,7 @@ IMAGES_DIR = STATIC_IMAGES
 AUDIO_DIR = AUDIO_IMPORTS_DIR
 CURRENT_MARKER = ".current"
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
 AUDIO_EXTENSIONS = (".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac", ".opus")
 TRANSITIONS = ("cut", "fade")
@@ -39,8 +39,7 @@ DEFAULT_TRANSITION = "cut"
 DEFAULT_DURATION = 2.0
 MIN_DURATION = 0.5
 MAX_DURATION = 600.0
-MAX_CAPTION = 240
-MAX_NARRATION = 1200
+MAX_SCRIPT = 4000
 
 
 class ProjectError(Exception):
@@ -85,8 +84,6 @@ def normalize_scene(scene, scene_id=None):
     if not isinstance(scene, dict):
         raise ProjectError("Une scène doit être un dictionnaire.")
 
-    title = str(scene.get("title") or "Scène").strip() or "Scène"
-
     try:
         duration = float(scene.get("duration", DEFAULT_DURATION))
     except (TypeError, ValueError):
@@ -121,11 +118,10 @@ def normalize_scene(scene, scene_id=None):
 
     return {
         "id": number,
-        "title": title,
         "duration": round(duration, 2),
         "style": style,
         "image": str(scene.get("image") or "").strip(),
-        "caption": str(scene.get("caption") or "").strip()[:MAX_CAPTION],
+        "script": str(scene.get("script") or "").strip()[:MAX_SCRIPT],
         "audio": str(scene.get("audio") or "").strip(),
         "audio_start": round(audio_start, 3),
         "audio_end": round(audio_end, 3) if audio_end is not None else None,

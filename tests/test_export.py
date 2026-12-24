@@ -95,6 +95,19 @@ def test_export_segment_decoupe(workspace, scene_factory, tmp_path):
     assert any("Audio:" in line for line in streams)
 
 
+def test_export_avec_sous_titres(workspace, scene_factory):
+    scenes = [
+        scene_factory(1, duration=1.0, script="Une phrase. Une autre phrase.")
+    ]
+
+    infos = build_film(
+        scenes, "output/sous-titres.mp4", fps=FPS, size=SMALL, subtitles=True
+    )
+
+    assert infos["subtitles"] is True
+    assert Path(infos["path"]).exists()
+
+
 def test_export_rapide(workspace, scene_factory):
     scenes = [scene_factory(1, duration=1.0)]
 

@@ -33,11 +33,10 @@ def _app_with_scenes(count=3):
     at.session_state["scenes"] = [
         {
             "id": index,
-            "title": f"Scène {index}",
             "duration": 2.0,
             "style": "Whiteboard",
             "image": "assets/images/Nur.jpeg",
-            "caption": "",
+            "script": "",
             "audio": "",
             "audio_start": 0.0,
             "audio_end": None,
@@ -64,59 +63,58 @@ def test_ajout_de_scene_depuis_labo(workspace):
     _seed_upload()
     at = _app_with_scenes()
 
-    next(t for t in at.text_input if (t.key or "") == "labo_title").set_value("Ma scène")
+    next(t for t in at.text_area if (t.key or "") == "labo_script").set_value("Ma narration")
     at = _submit(at, "labo_add_scene_form").click().run()
 
     assert at.exception == []
     assert len(at.session_state["scenes"]) == 4
-    assert _project()["scenes"][-1]["title"] == "Ma scène"
+    assert _project()["scenes"][-1]["script"] == "Ma narration"
 
 
 def test_ajout_de_scene_depuis_scenes(workspace):
     _seed_upload()
     at = _app_with_scenes()
 
-    next(t for t in at.text_input if (t.key or "") == "scenes_title").set_value("Autre scène")
+    next(t for t in at.text_area if (t.key or "") == "scenes_script").set_value("Autre narration")
     at = _submit(at, "scenes_add_scene_form").click().run()
 
     assert len(at.session_state["scenes"]) == 4
-    assert _project()["scenes"][-1]["title"] == "Autre scène"
+    assert _project()["scenes"][-1]["script"] == "Autre narration"
 
 
-def test_ajout_sans_titre_refuse(workspace):
+def test_ajout_sans_image_refuse(workspace):
     at = _app_with_scenes()
 
-    next(t for t in at.text_input if (t.key or "") == "labo_title").set_value("   ")
     at = _submit(at, "labo_add_scene_form").click().run()
 
     assert len(at.session_state["scenes"]) == 3
-    assert any("titre" in error.value.lower() for error in at.error)
+    assert any("image" in error.value.lower() for error in at.error)
 
 
 def test_modification_de_scene(workspace):
     at = _app_with_scenes()
 
     at = next(b for b in at.button if b.key == "edit_scene_1").click().run()
-    next(t for t in at.text_input if (t.key or "") == "edit_title").set_value("Titre changé")
+    next(t for t in at.text_area if (t.key or "") == "edit_script").set_value("Nouveau texte")
 
     at = next(
         b for b in at.button if "Enregistrer les modifications" in b.label
     ).click().run()
 
     assert at.exception == []
-    assert _project()["scenes"][0]["title"] == "Titre changé"
+    assert _project()["scenes"][0]["script"] == "Nouveau texte"
 
 
 def test_reorganisation(workspace):
     at = _app_with_scenes()
 
-    avant = [scene["title"] for scene in at.session_state["scenes"]]
+    avant = [scene["id"] for scene in at.session_state["scenes"]]
     at = next(b for b in at.button if b.key == "move_right_1").click().run()
 
     expected = [avant[1], avant[0], avant[2]]
 
-    assert [scene["title"] for scene in at.session_state["scenes"]] == expected
-    assert [scene["title"] for scene in _project()["scenes"]] == expected
+    assert [scene["id"] for scene in at.session_state["scenes"]] == expected
+    assert [scene["id"] for scene in _project()["scenes"]] == expected
 
 
 def test_suppression_demande_deux_clics(workspace):
@@ -184,7 +182,7 @@ def test_generateur_cree_une_scene(workspace):
 
     derniere = at.session_state["scenes"][-1]
 
-    assert derniere["title"] == "Une idée"
+    assert "une-id" in derniere["image"]
     assert derniere["image"].startswith("assets/generated/")
     assert Path(derniere["image"]).exists()
     assert _project()["scenes"][-1]["image"].startswith("assets/generated/")
@@ -279,6 +277,66 @@ def test_selectionner_une_scene_et_deplacer_sa_fin(workspace, tmp_path):
     assert scenes[1]["audio_end"] == pytest.approx(2.5, abs=0.05)
     assert scenes[2]["audio_start"] == pytest.approx(2.5, abs=0.05)
     assert scenes[2]["audio_end"] == pytest.approx(3.0, abs=0.05)
+
+
+def test_sans_coupes_partage_egal(workspace, tmp_path):
+    audio = make_audio(tmp_path / "voix.mp3", seconds=1.8)
+
+    at = _app_with_scenes()
+    at = _with_voice(at, audio, [])
+
+    from core.audio_track import audio_duration
+
+    total = audio_duration(audio)
+
+    assert at.session_state["voice"]["cuts"] == pytest.approx(
+        [total / 3, 2 * total / 3], abs=0.05
+    )
+
+
+def test_import_du_script_complet(workspace):
+    at = _app_with_scenes()
+
+    script = (
+        "SCRIPT SCENARISE (scène par scène)\n\n"
+        "SCENE 1\nNarration : Premier texte.\n\n"
+        "SCENE 2\nNarration : Deuxième texte.\n\n"
+        "SCENE 3\nNarration : Troisième texte."
+    )
+
+    next(t for t in at.text_area if (t.key or "") == "script_import_text").set_value(script)
+    at = next(b for b in at.button if b.key == "apply_full_script").click().run()
+
+    assert [s["script"] for s in at.session_state["scenes"]] == [
+        "Premier texte.", "Deuxième texte.", "Troisième texte."
+    ]
+    assert [s["script"] for s in _project()["scenes"]] == [
+        "Premier texte.", "Deuxième texte.", "Troisième texte."
+    ]
+
+
+def test_decouper_la_voix_selon_le_script(workspace, tmp_path):
+    audio = make_audio(tmp_path / "voix.mp3", seconds=3.0)
+
+    at = _app_with_scenes()
+    at.session_state["scenes"][0]["script"] = "x" * 40
+    at.session_state["scenes"][1]["script"] = "x" * 80
+    at.session_state["scenes"][2]["script"] = "x" * 80
+    at = _with_voice(at, audio, [])
+
+    from core.audio_track import audio_duration
+
+    total = audio_duration(audio)
+
+    at = next(b for b in at.button if b.key == "cut_from_script").click().run()
+
+    cuts = at.session_state["voice"]["cuts"]
+
+    assert cuts == pytest.approx([total * 40 / 200, total * 120 / 200], abs=0.05)
+
+    scenes = at.session_state["scenes"]
+    assert scenes[0]["audio_end"] == pytest.approx(cuts[0], abs=0.02)
+    assert scenes[1]["audio_start"] == pytest.approx(cuts[0], abs=0.02)
 
 
 def test_ajuster_duree_a_la_voix(workspace, tmp_path):

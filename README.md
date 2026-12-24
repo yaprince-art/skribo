@@ -10,7 +10,9 @@ scène par scène.
 
 - Convertit une image en croquis, détecte les traits et les trie par priorité.
 - Anime le tracé avec une main synchronisée, dans 4 styles visuels.
-- Compose un storyboard (scènes, durées, titres incrustés, réglages).
+- Compose un storyboard (scènes, durées, réglages).
+- **Texte de narration par scène** : découpe automatique de la voix selon le script,
+  et **sous-titres incrustés** en option.
 - Exporte un film **MP4** avec transitions, vitesse et **voix off importée**.
 - **Découpe la voix off** : un seul fichier importé, des points de coupe
   (à la main ou aux silences), un segment par scène.
@@ -81,7 +83,7 @@ check sur `/_stcore/health`).
 
 ```
 app.py                 Studio : les 3 onglets (Labo, Scènes, Réalisateur)
-video_builder.py       Rendu MP4 (transitions, titres, vitesse, audio)
+video_builder.py       Rendu MP4 (transitions, vitesse, audio, sous-titres)
 core/
   sketch.py            Image -> croquis (Canny)
   stroke_composer.py   Détection et tri des traits
@@ -90,7 +92,9 @@ core/
   audio_track.py       Durée, forme d'onde, silences, découpage audio
   project_store.py     Projets JSON, images et sons importés
   generator.py         Génération de visuels (texte + pictogrammes)
-  text.py              Titres incrustés
+  text.py              Texte incrusté (sous-titres)
+  script_import.py     Lecture d'un script scénarisé (SCENE n / Narration : ...)
+  subtitles.py         Découpage en lignes et horaires des sous-titres
   scenes.py            Storyboard par défaut
 tests/                 Suite pytest
 docs/                  Vision, architecture, devlog

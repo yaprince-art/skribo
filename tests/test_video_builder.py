@@ -43,7 +43,7 @@ def test_vitesse_et_voix_off_incompatibles(monkeypatch, tmp_path, sample_scene):
     monkeypatch.setattr(
         video_builder,
         "_scene_audio",
-        lambda scene: (3.0, {"path": "assets/audio/imports/x.mp3", "start": 0.0, "end": 3.0})
+        lambda scene, number=1: (3.0, {"path": "assets/audio/imports/x.mp3", "start": 0.0, "end": 3.0})
     )
 
     with pytest.raises(ExportError) as error:
@@ -78,13 +78,13 @@ def test_plan_timeline_rallonge_scene_courte(monkeypatch, sample_scene):
     monkeypatch.setattr(
         video_builder,
         "_scene_audio",
-        lambda scene: (3.0, {"path": "assets/audio/imports/x.mp3", "start": 0.0, "end": 3.0})
+        lambda scene, number=1: (3.0, {"path": "assets/audio/imports/x.mp3", "start": 0.0, "end": 3.0})
     )
 
     durations, audios, adjustments = plan_timeline([sample_scene])
 
     assert durations == [3.25]
-    assert adjustments[0]["title"] == sample_scene["title"]
+    assert adjustments[0]["scene"] == 1
     assert adjustments[0]["audio"] == 3.0
 
 
@@ -92,7 +92,7 @@ def test_plan_timeline_sans_audio(monkeypatch, sample_scene):
     monkeypatch.setattr(
         video_builder,
         "_scene_audio",
-        lambda scene: (0.0, None)
+        lambda scene, number=1: (0.0, None)
     )
 
     durations, audios, adjustments = plan_timeline([sample_scene])
@@ -138,7 +138,7 @@ def test_fondu_entree_commence_sur_le_fond(workspace, sample_scene):
     assert clair > normal
 
 
-def test_caption_incrustee(workspace, sample_scene):
+def test_sous_titre_incruste(workspace, sample_scene):
     import numpy as np
 
     from core.render import prepare_scene
@@ -148,14 +148,15 @@ def test_caption_incrustee(workspace, sample_scene):
     sans = list(
         video_builder._scene_frames(
             sketch, strokes, 1.0, 8, (300, 300),
-            True, 3, "Whiteboard", ""
+            True, 3, "Whiteboard"
         )
     )[-1]
 
     avec = list(
         video_builder._scene_frames(
             sketch, strokes, 1.0, 8, (300, 300),
-            True, 3, "Whiteboard", "Un titre"
+            True, 3, "Whiteboard",
+            cues=[(0.0, 1.0, "Un sous-titre")]
         )
     )[-1]
 

@@ -27,7 +27,6 @@ def scenes(count=2):
     return [
         {
             "id": index,
-            "title": f"Scène {index}",
             "duration": 2,
             "style": "Whiteboard",
             "image": "assets/images/Nur.jpeg",
@@ -59,26 +58,26 @@ def test_style_inconnu_remplace():
     assert normalize_scene({"style": "Cyberpunk"})["style"] == "Whiteboard"
 
 
-def test_titre_vide_remplace():
-    assert normalize_scene({"title": "   "})["title"] == "Scène"
+def test_script_et_champs_optionnels_par_defaut():
+    scene = normalize_scene({"script": "  Bonjour tout le monde.  "})
 
-
-def test_champs_optionnels_par_defaut():
-    scene = normalize_scene({"title": "A"})
-
-    assert scene["caption"] == ""
+    assert scene["script"] == "Bonjour tout le monde."
     assert scene["audio"] == ""
     assert scene["audio_start"] == 0.0
     assert scene["audio_end"] is None
+
+    # Les titres de scène et le titre affiché ont été retirés du modèle.
+    assert "title" not in scene
+    assert "caption" not in scene
     assert "narration" not in scene
 
 
+def test_script_absent_par_defaut():
+    assert normalize_scene({"duration": 2})["script"] == ""
+
+
 def test_identifiants_uniques():
-    duplicated = [
-        {"id": 1, "title": "A"},
-        {"id": 1, "title": "B"},
-        {"id": 1, "title": "C"},
-    ]
+    duplicated = [{"id": 1}, {"id": 1}, {"id": 1}]
 
     ids = [scene["id"] for scene in normalize_scenes(duplicated)]
 
@@ -151,7 +150,7 @@ def test_migration_depuis_v1(workspace):
     project = load_project("ancien")
 
     assert project["transition"] == "cut"
-    assert project["scenes"][0]["caption"] == ""
+    assert project["scenes"][0]["script"] == ""
     assert project["scenes"][0]["audio"] == ""
     assert project["scenes"][0]["audio_start"] == 0.0
     assert project["scenes"][0]["audio_end"] is None
