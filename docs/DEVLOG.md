@@ -333,3 +333,30 @@ ont été traités comme des noms de paquets.
 
 packages.txt ne doit contenir que des noms de paquets, une ligne par paquet,
 sans commentaire ni caractère spécial.
+
+
+# DEVLOG — Correctif : la main suit la même horloge que l'encre
+
+## Date
+
+24 décembre 2026
+
+## Le retour des testeurs
+
+« Le dessin apparaît plus rapidement que le tracé ne termine » : l'encre prend de l'avance sur la main.
+
+## La cause
+
+Deux horloges différentes : le peintre avance en progress x nombre de traits,
+la main en progress x nombre de points. Un trait de 850 points et un trait de
+30 points ne défilent donc pas au même rythme.
+
+## Réalisé
+
+* core/hand.py : get_current_tip utilise désormais l'indice du trait et la
+  proportion dans ce trait, exactement comme StrokePainter.
+* tests/test_hand.py : 8 tests, dont « la pointe est sur un pixel dessiné ».
+
+## Vérifications
+
+* 147 tests rapides passent (8 nouveaux).

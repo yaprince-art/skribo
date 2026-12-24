@@ -38,28 +38,37 @@ def load_hand(hand_path: str, size: int) -> Image.Image:
 
 
 def get_current_tip(strokes, progress):
-    """Retourne la position actuelle de la pointe du marqueur
-    en parcourant progressivement tous les points des contours.
-    """
-    total_points = sum(len(s["points"]) for s in strokes)
+    """Position de la pointe du marqueur, sur la même horloge que l'encre.
 
-    if total_points == 0:
+    Le peintre (core/render.py) avance trait par trait : `progress * total`
+    donne l'indice du trait courant, le reste une proportion dans ce trait.
+    La main doit utiliser exactement ce découpage, sinon l'encre prend de
+    l'avance sur le stylo.
+    """
+    total = len(strokes)
+
+    if total == 0:
         return (0, 0)
 
-    target = int(progress * (total_points - 1))
+    progress = min(max(float(progress), 0.0), 1.0)
 
-    count = 0
+    current = progress * total
+    index = min(int(current), total - 1)
 
-    for stroke in strokes:
-        pts = stroke["points"]
+    points = strokes[index]["points"]
 
-        if count + len(pts) > target:
-            return tuple(map(int, pts[target - count]))
+    if not points:
+        return (0, 0)
 
-        count += len(pts)
+    ratio = current - index
 
-    last = strokes[-1]["points"][-1]
-    return tuple(map(int, last))
+    if ratio <= 0:
+        x, y = points[0]
+    else:
+        count = min(max(2, int(len(points) * ratio)), len(points))
+        x, y = points[count - 1]
+
+    return (int(x), int(y))
 
 
 def overlay_hand(frame, position, hand_path=None, size=HAND_SIZE):
