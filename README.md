@@ -11,7 +11,7 @@ scène par scène.
 - Convertit une image en croquis, détecte les traits et les trie par priorité.
 - Anime le tracé avec une main synchronisée, dans 3 styles visuels :
   **Whiteboard** (trait aux contours), **SpeedPaint** (l'image se peint par
-  touches, balayage haut → bas) et **Colorisation** (noir & blanc, puis la
+  touches réparties un peu partout) et **Colorisation** (noir & blanc, puis la
   main fait apparaître la couleur).
 - Compose un storyboard (scènes, durées, réglages).
 - **Format vidéo au choix** dans l'onglet Scènes : paysage 16:9 ou portrait 9:16

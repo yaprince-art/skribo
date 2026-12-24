@@ -557,3 +557,23 @@ Les images se dessinent au trait ; le créateur veut deux styles « peinture » 
 ## Vérifications
 
 * 187 tests passent, dont format par défaut / portrait persisté / format inconnu, et un export portrait 720×1280 en UI.
+
+# DEVLOG — Balayage mélangé pour SpeedPaint et Colorisation
+
+## Date
+
+24 décembre 2026
+
+## Demande
+
+Le balayage ordonné haut → bas fatigue l'œil ; la main doit aller un peu partout, pour les deux styles.
+
+## Réalisé
+
+* core/speedpaint.py : les touches sont mélangées (random.Random(ORDER_SEED)) au lieu d'être ordonnées ligne par ligne. Ordre reproductible : un même export donne toujours le même rendu.
+* La main suit ce nouvel ordre pour SpeedPaint et Colorisation (elle va un peu partout, remonte, change de zone).
+* Tests adaptés : touches réparties dès le premier quart, ordre reproductible, main qui ne descend pas toujours.
+
+## Vérifications
+
+* 10 tests speedpaint passent ; rendu mi-parcours contrôlé à l'œil (touches éparpillées sur toute l'image).

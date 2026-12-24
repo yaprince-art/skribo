@@ -1,7 +1,8 @@
 """Styles « peinture » : SpeedPaint et Colorisation.
 
-SpeedPaint : l'image source est peinte par touches (ellipses) qui descendent
-du haut vers le bas, puis l'image finale est exactement la source.
+SpeedPaint : l'image source est peinte par touches (ellipses) réparties un
+peu partout (ordre mélangé, reproductible), puis l'image finale est
+exactement la source.
 
 Colorisation : l'image apparaît d'abord en noir et blanc ; la main passe
 ensuite et la couleur apparaît sous elle (mêmes touches, cette fois colorées).
@@ -10,18 +11,21 @@ ensuite et la couleur apparaît sous elle (mêmes touches, cette fois colorées)
 from __future__ import annotations
 
 import math
+import random
 
 from PIL import Image, ImageDraw
 
 
 COLOR_PHASE = 0.2  # part du temps où l'image reste en noir & blanc
+ORDER_SEED = 20261224  # ordre mélangé mais reproductible d'un rendu à l'autre
 
 
 def _make_dabs(width, height):
     """Touches de peinture : liste de (masque 'L', boîte, centre).
 
     Les ellipses se chevauchent (rx = cellule, ry = 0,6 cellule), si bien
-    qu'après la dernière touche, toute l'image est couverte.
+    qu'après la dernière touche, toute l'image est couverte. Les touches
+    sont mélangées : la main va un peu partout, pas ligne après ligne.
     """
     cell = max(16, int(min(width, height) / 20))
 
@@ -54,11 +58,13 @@ def _make_dabs(width, height):
 
             dabs.append((mask, (x0, y0, x1, y1), (int(cx), int(cy))))
 
+    random.Random(ORDER_SEED).shuffle(dabs)
+
     return dabs
 
 
 class _DabPainter:
-    """Base commune : peint les touches une à une (ordre haut → bas)."""
+    """Base commune : peint les touches une à une (ordre mélangé, reproductible)."""
 
     def __init__(self, source, start_image=None):
         self.source = source.convert("RGB")
@@ -107,7 +113,7 @@ class _DabPainter:
 
 
 class SpeedPaintPainter(_DabPainter):
-    """L'image se peint par touches, du haut vers le bas."""
+    """L'image se peint par touches réparties un peu partout."""
 
     def _count_for(self, progress):
         progress = min(max(float(progress), 0.0), 1.0)

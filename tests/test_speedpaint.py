@@ -38,15 +38,23 @@ def test_speedpaint_progresse_du_blanc_vers_l_image():
     assert not np.array_equal(milieu, np.asarray(source))
 
 
-def test_speedpaint_balayage_haut_vers_bas():
+def test_speedpaint_touches_reparties_un_peu_partout():
     source = _source((200, 200))
     painter = SpeedPaintPainter(source)
 
-    frame = np.asarray(painter.image(0.25))
+    ys = [dab[2][1] for dab in painter.dabs]
+    quart = ys[: len(ys) // 4]
 
-    # le haut est déjà peint, le bas est encore blanc
-    assert frame[0:20, :].mean() < 255
-    assert frame[-20:, :].mean() == 255
+    # Plus un balayage haut → bas : le premier quart touche déjà le bas.
+    assert max(quart) > 100
+    assert min(quart) < 100
+
+
+def test_speedpaint_ordre_reproductible():
+    premier = SpeedPaintPainter(_source((200, 200)))
+    second = SpeedPaintPainter(_source((200, 200)))
+
+    assert [dab[2] for dab in premier.dabs] == [dab[2] for dab in second.dabs]
 
 
 def test_speedpaint_couverture_complete():
@@ -91,11 +99,13 @@ def test_main_absente_pendant_le_noir_et_blanc():
     assert painter.hand_position(0.5) is not None
 
 
-def test_main_suit_le_balayage():
+def test_main_va_un_peu_partout():
     painter = SpeedPaintPainter(_source())
 
-    debut = painter.hand_position(0.2)
-    fin = painter.hand_position(0.8)
+    positions = [painter.hand_position(p) for p in (0.2, 0.4, 0.6, 0.8)]
 
-    assert debut is not None and fin is not None
-    assert fin[1] > debut[1]  # descend
+    assert all(position is not None for position in positions)
+
+    ys = [position[1] for position in positions]
+    # la main ne descend pas toujours : elle remonte d'un endroit à l'autre
+    assert any(b < a for a, b in zip(ys, ys[1:]))
