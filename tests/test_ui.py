@@ -213,6 +213,23 @@ def test_suppression_projet_sans_erreur_de_widget(workspace):
     assert at.session_state["project_slug"] is None
 
 
+def test_format_video_persiste(workspace):
+    at = _app_with_scenes()
+
+    next(s for s in at.selectbox if s.label == "Format de la vidéo").set_value("9:16")
+    at = at.run()
+
+    assert at.exception == []
+    assert at.session_state["project_format"] == "9:16"
+    assert _project()["format"] == "9:16"
+
+
+def test_format_video_par_defaut(workspace):
+    at = run_app()
+
+    assert at.session_state["project_format"] == "16:9"
+
+
 def test_transition_persistee(workspace):
     at = _app_with_scenes()
 
@@ -363,6 +380,7 @@ def test_realisateur_genere_le_film(workspace):
 
     at.session_state["scenes"] = [at.session_state["scenes"][0]]
     at.session_state["scenes"][0]["duration"] = 0.5
+    next(s for s in at.selectbox if s.label == "Format de la vidéo").set_value("9:16")
     at = at.run()
 
     at = next(b for b in at.button if b.key == "launch_export").click().run()
@@ -372,6 +390,7 @@ def test_realisateur_genere_le_film(workspace):
     assert at.exception == []
     assert resultat is not None
     assert Path(resultat["path"]).exists()
+    assert tuple(resultat["size"]) == (720, 1280)
 
 
 def test_depart_sans_projet_est_vide(workspace):

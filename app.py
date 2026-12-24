@@ -74,6 +74,7 @@ if "scenes" not in st.session_state:
         st.session_state.project_slug = loaded_project["slug"]
         st.session_state.project_saved_at = loaded_project["updated_at"]
         st.session_state.project_transition = loaded_project["transition"]
+        st.session_state.project_format = loaded_project.get("format", "16:9")
         st.session_state.voice = loaded_project.get("voice", {"audio": "", "cuts": []})
         st.session_state.project_notice = f"Projet « {loaded_project['name']} » rechargé."
     else:
@@ -83,6 +84,7 @@ if "scenes" not in st.session_state:
         st.session_state.project_slug = None
         st.session_state.project_saved_at = None
         st.session_state.project_transition = "cut"
+        st.session_state.project_format = "16:9"
         st.session_state.voice = {"audio": "", "cuts": []}
         st.session_state.project_notice = None
 
@@ -91,6 +93,11 @@ if "project_error" not in st.session_state:
 
 if "project_transition" not in st.session_state:
     st.session_state.project_transition = "cut"
+
+if "project_format" not in st.session_state:
+    st.session_state.project_format = "16:9"
+
+VIDEO_SIZES = {"16:9": (1280, 720), "9:16": (720, 1280)}
 
 if "voice" not in st.session_state:
     st.session_state.voice = {"audio": "", "cuts": []}
@@ -117,6 +124,7 @@ def persist():
             st.session_state.scenes,
             slug=st.session_state.project_slug,
             transition=st.session_state.project_transition,
+            video_format=st.session_state.project_format,
             voice=st.session_state.voice
         )
     except ProjectError as exc:
@@ -138,6 +146,7 @@ def open_project(slug):
     st.session_state.project_slug = project["slug"]
     st.session_state.project_saved_at = project["updated_at"]
     st.session_state.project_transition = project["transition"]
+    st.session_state.project_format = project.get("format", "16:9")
     st.session_state.voice = project.get("voice", {"audio": "", "cuts": []})
     st.session_state.editing_scene_id = None
     st.session_state.export_result = None
@@ -350,6 +359,7 @@ def start_blank_project(name):
     st.session_state.project_slug = None
     st.session_state.project_saved_at = None
     st.session_state.project_transition = "cut"
+    st.session_state.project_format = "16:9"
     st.session_state.voice = {"audio": "", "cuts": []}
     st.session_state.editing_scene_id = None
     st.session_state.export_result = None
@@ -412,6 +422,7 @@ with st.sidebar:
                     new_name,
                     st.session_state.scenes,
                     transition=st.session_state.project_transition,
+                    video_format=st.session_state.project_format,
                     voice=st.session_state.voice
                 )
             except ProjectError as exc:
@@ -756,7 +767,7 @@ with tab_scenes:
     st.subheader("🎬 Scènes")
     st.caption("Le storyboard : les visuels, leur durée, et la voix qui les accompagne.")
 
-    col_t1, col_t2 = st.columns([1, 1])
+    col_t1, col_t2, col_t3 = st.columns([1, 1, 1])
 
     with col_t1:
         transition_choice = st.selectbox(
@@ -780,6 +791,21 @@ with tab_scenes:
 
             persist()
             st.rerun()
+
+    with col_t3:
+        format_choice = st.selectbox(
+            "Format de la vidéo",
+            ["16:9", "9:16"],
+            index=0 if st.session_state.project_format == "16:9" else 1,
+            format_func=lambda value: (
+                "Paysage 16:9" if value == "16:9" else "Portrait 9:16"
+            ),
+            key=f"scene_format_{st.session_state.project_slug}"
+        )
+
+        if format_choice != st.session_state.project_format:
+            st.session_state.project_format = format_choice
+            persist()
 
     st.divider()
 
@@ -1320,6 +1346,7 @@ with tab_realisateur:
                 st.session_state.scenes,
                 target,
                 fps=export_fps,
+                size=VIDEO_SIZES[st.session_state.project_format],
                 with_hand=export_hand,
                 transition=st.session_state.project_transition,
                 speed=export_speed,
@@ -1342,7 +1369,8 @@ with tab_realisateur:
             st.session_state.export_result = infos
             st.session_state.export_signature = json.dumps(
                 [st.session_state.scenes, st.session_state.project_transition,
-                 export_fps, export_hand, export_speed, export_subtitles],
+                 export_fps, export_hand, export_speed, export_subtitles,
+                 st.session_state.project_format],
                 ensure_ascii=False, default=str
             )
             st.success(
@@ -1386,7 +1414,8 @@ with tab_realisateur:
 
         current_signature = json.dumps(
             [st.session_state.scenes, st.session_state.project_transition,
-             export_fps, export_hand, export_speed, export_subtitles],
+             export_fps, export_hand, export_speed, export_subtitles,
+             st.session_state.project_format],
             ensure_ascii=False, default=str
         )
 

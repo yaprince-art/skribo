@@ -246,3 +246,21 @@ def test_images_disponibles(workspace):
     assert stored in images
     # les ressources internes de l'application ne sont pas des choix de scène
     assert not any(path.startswith("assets/images/") for path in images)
+
+
+def test_format_video_par_defaut(workspace):
+    save_project('Mon film', scenes())
+
+    assert load_project('mon-film')["format"] == "16:9"
+
+
+def test_format_portrait_enregistre(workspace):
+    save_project('Vertical', scenes(), video_format='9:16')
+
+    assert load_project('vertical')["format"] == "9:16"
+
+
+def test_format_inconnu_retombe_sur_paysage(workspace):
+    save_project('Bizarre', scenes(), video_format='4:3')
+
+    assert load_project('bizarre')["format"] == "16:9"

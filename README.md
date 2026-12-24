@@ -14,6 +14,8 @@ scène par scène.
   touches, balayage haut → bas) et **Colorisation** (noir & blanc, puis la
   main fait apparaître la couleur).
 - Compose un storyboard (scènes, durées, réglages).
+- **Format vidéo au choix** dans l'onglet Scènes : paysage 16:9 ou portrait 9:16
+  (enregistré avec le projet).
 - **Texte de narration par scène** : découpe automatique de la voix selon le script,
   et **sous-titres incrustés** en option.
 - Exporte un film **MP4** avec transitions, vitesse et **voix off importée**.

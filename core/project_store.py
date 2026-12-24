@@ -31,10 +31,12 @@ IMAGES_DIR = STATIC_IMAGES
 AUDIO_DIR = AUDIO_IMPORTS_DIR
 CURRENT_MARKER = ".current"
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
 AUDIO_EXTENSIONS = (".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac", ".opus")
 TRANSITIONS = ("cut", "fade")
+VIDEO_FORMATS = ("16:9", "9:16")
+DEFAULT_FORMAT = "16:9"
 DEFAULT_TRANSITION = "cut"
 DEFAULT_DURATION = 2.0
 MIN_DURATION = 0.5
@@ -199,7 +201,8 @@ def list_projects():
     return projects
 
 
-def save_project(name, scenes, slug=None, transition=DEFAULT_TRANSITION, voice=None):
+def save_project(name, scenes, slug=None, transition=DEFAULT_TRANSITION, voice=None,
+                 video_format=DEFAULT_FORMAT):
     """Écrit le projet sur disque (écriture atomique)."""
     scenes = normalize_scenes(scenes)
 
@@ -212,6 +215,9 @@ def save_project(name, scenes, slug=None, transition=DEFAULT_TRANSITION, voice=N
     if transition not in TRANSITIONS:
         transition = DEFAULT_TRANSITION
 
+    if video_format not in VIDEO_FORMATS:
+        video_format = DEFAULT_FORMAT
+
     _ensure_dir(PROJECTS_DIR)
 
     data = {
@@ -220,6 +226,7 @@ def save_project(name, scenes, slug=None, transition=DEFAULT_TRANSITION, voice=N
         "slug": slug,
         "updated_at": now(),
         "transition": transition,
+        "format": video_format,
         "voice": normalize_voice(voice),
         "scenes": scenes,
     }
@@ -274,6 +281,7 @@ def load_project(slug):
         "name": data.get("name") or slug,
         "updated_at": data.get("updated_at") or "",
         "transition": data.get("transition") or DEFAULT_TRANSITION,
+        "format": data.get("format") if data.get("format") in VIDEO_FORMATS else DEFAULT_FORMAT,
         "voice": normalize_voice(data.get("voice")),
         "scenes": scenes,
     }

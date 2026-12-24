@@ -541,3 +541,19 @@ Les images se dessinent au trait ; le créateur veut deux styles « peinture » 
 
 * 182 tests passent, dont 9 nouveaux sur les peintres et 2 sur l'export des nouveaux styles.
 * Image finale = image source exacte pour SpeedPaint et Colorisation.
+
+# DEVLOG — Format de la vidéo : paysage 16:9 / portrait 9:16
+
+## Date
+
+24 décembre 2026
+
+## Réalisé
+
+* Onglet Scènes : nouveau sélecteur « Format de la vidéo » à côté de la transition et du style global — Paysage 16:9 (1280×720) ou Portrait 9:16 (720×1280).
+* Le choix est enregistré dans le projet (champ « format », schéma v6, défaut « 16:9 ») ; les anciens projets prennent 16:9.
+* L'export passe la taille correspondante à build_film ; le format fait partie de la signature de génération (avertir si on le change après coup).
+
+## Vérifications
+
+* 187 tests passent, dont format par défaut / portrait persisté / format inconnu, et un export portrait 720×1280 en UI.
