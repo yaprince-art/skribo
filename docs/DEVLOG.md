@@ -494,3 +494,27 @@ Nouveau projet recopiait DEFAULT_SCENES (storyboard de démo) et le démarrage s
   dans l'interface, découpe selon le script, export avec sous-titres.
 * Projet local « Short 2_La justice » (6 scènes) chargé sans exception : champs title
   et caption retirés, champ script ajouté, partage égal par défaut.
+
+# DEVLOG — « Whiteboard Couleur » reprend les couleurs de l'image
+
+## Date
+
+24 décembre 2026
+
+## Le retour
+
+Le style Whiteboard Couleur peint toutes les scènes en violet (perçu bleu), pas aux couleurs des images.
+
+## Réalisé
+
+* core/render.py : sample_stroke_colors() — pour chaque trait, couleur dominante du voisinage (3x3) des points dans l'image source ; le fond clair est ignoré (seuil 215), les couleurs sont quantifiées par 32 avant vote.
+* prepare_scene() attache stroke["color"] à chaque trait.
+* STYLE_LOOKS["Whiteboard Couleur"] : from_image=True ; painter_for transmet stroke_colors ; StrokePainter.color_for() utilise la couleur du trait en priorité.
+* Les autres styles sont inchangés (Whiteboard noir, Story brun, Mixte par priorité).
+* 3 tests ajoutés (couleurs par trait, Whiteboard reste noir, bord rouge d'un carré).
+
+## Vérifications
+
+* 174 tests passent (167 rapides + 7 lents).
+* Sur l'image de la scène 6 : 253 traits, 239 couleurs distinctes (cheveux bruns, t-shirt jaune, short bleu, chaussures rouges).
+* prepare_scene sur une scène 1280x720 : ~0,6 s.
