@@ -24,6 +24,13 @@ from core.paths import (
     STATIC_IMAGES,
     UPLOADS_DIR,
 )
+from core.image_fit import (
+    ADAPTATION_MODES,
+    DEFAULT_ADAPTATION,
+    DEFAULT_BLUR,
+    MAX_BLUR,
+    MIN_BLUR,
+)
 from core.scenes import STYLES
 
 
@@ -31,7 +38,7 @@ IMAGES_DIR = STATIC_IMAGES
 AUDIO_DIR = AUDIO_IMPORTS_DIR
 CURRENT_MARKER = ".current"
 
-SCHEMA_VERSION = 6
+SCHEMA_VERSION = 7
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
 AUDIO_EXTENSIONS = (".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac", ".opus")
 TRANSITIONS = ("cut", "fade")
@@ -97,6 +104,11 @@ def normalize_scene(scene, scene_id=None):
     if style not in STYLES:
         style = STYLES[0]
 
+    # "" = la scène hérite du mode global du Réalisateur.
+    adaptation = str(scene.get("adaptation") or "").strip().lower()
+    if adaptation not in ADAPTATION_MODES:
+        adaptation = ""
+
     try:
         number = int(scene.get("id", scene_id or 1))
     except (TypeError, ValueError):
@@ -124,10 +136,21 @@ def normalize_scene(scene, scene_id=None):
         "style": style,
         "image": str(scene.get("image") or "").strip(),
         "script": str(scene.get("script") or "").strip()[:MAX_SCRIPT],
+        "adaptation": adaptation,
         "audio": str(scene.get("audio") or "").strip(),
         "audio_start": round(audio_start, 3),
         "audio_end": round(audio_end, 3) if audio_end is not None else None,
     }
+
+
+def normalize_blur_strength(value):
+    """Intensité du flou (0–80), 40 par défaut si la valeur est invalide."""
+    try:
+        strength = int(round(float(value)))
+    except (TypeError, ValueError):
+        return DEFAULT_BLUR
+
+    return min(max(strength, MIN_BLUR), MAX_BLUR)
 
 
 def normalize_voice(voice):
@@ -202,7 +225,8 @@ def list_projects():
 
 
 def save_project(name, scenes, slug=None, transition=DEFAULT_TRANSITION, voice=None,
-                 video_format=DEFAULT_FORMAT):
+                 video_format=DEFAULT_FORMAT, mode_adaptation=DEFAULT_ADAPTATION,
+                 intensite_flou=DEFAULT_BLUR):
     """Écrit le projet sur disque (écriture atomique)."""
     scenes = normalize_scenes(scenes)
 
@@ -218,6 +242,11 @@ def save_project(name, scenes, slug=None, transition=DEFAULT_TRANSITION, voice=N
     if video_format not in VIDEO_FORMATS:
         video_format = DEFAULT_FORMAT
 
+    if mode_adaptation not in ADAPTATION_MODES:
+        mode_adaptation = DEFAULT_ADAPTATION
+
+    intensite_flou = normalize_blur_strength(intensite_flou)
+
     _ensure_dir(PROJECTS_DIR)
 
     data = {
@@ -227,6 +256,8 @@ def save_project(name, scenes, slug=None, transition=DEFAULT_TRANSITION, voice=N
         "updated_at": now(),
         "transition": transition,
         "format": video_format,
+        "mode_adaptation": mode_adaptation,
+        "intensite_flou": intensite_flou,
         "voice": normalize_voice(voice),
         "scenes": scenes,
     }
@@ -282,6 +313,12 @@ def load_project(slug):
         "updated_at": data.get("updated_at") or "",
         "transition": data.get("transition") or DEFAULT_TRANSITION,
         "format": data.get("format") if data.get("format") in VIDEO_FORMATS else DEFAULT_FORMAT,
+        "mode_adaptation": (
+            data.get("mode_adaptation")
+            if data.get("mode_adaptation") in ADAPTATION_MODES
+            else DEFAULT_ADAPTATION
+        ),
+        "intensite_flou": normalize_blur_strength(data.get("intensite_flou")),
         "voice": normalize_voice(data.get("voice")),
         "scenes": scenes,
     }

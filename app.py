@@ -42,6 +42,7 @@ from core.project_store import (
     store_upload,
 )
 from core.scenes import STYLES
+from core.image_fit import ADAPTATION_MODES
 from video_builder import ExportError, build_film, safe_film_name
 
 
@@ -75,6 +76,8 @@ if "scenes" not in st.session_state:
         st.session_state.project_saved_at = loaded_project["updated_at"]
         st.session_state.project_transition = loaded_project["transition"]
         st.session_state.project_format = loaded_project.get("format", "16:9")
+        st.session_state.project_adaptation = loaded_project.get("mode_adaptation", "remplir")
+        st.session_state.project_blur = loaded_project.get("intensite_flou", 40)
         st.session_state.voice = loaded_project.get("voice", {"audio": "", "cuts": []})
         st.session_state.project_notice = f"Projet « {loaded_project['name']} » rechargé."
     else:
@@ -85,6 +88,8 @@ if "scenes" not in st.session_state:
         st.session_state.project_saved_at = None
         st.session_state.project_transition = "cut"
         st.session_state.project_format = "16:9"
+        st.session_state.project_adaptation = "remplir"
+        st.session_state.project_blur = 40
         st.session_state.voice = {"audio": "", "cuts": []}
         st.session_state.project_notice = None
 
@@ -97,10 +102,18 @@ if "project_transition" not in st.session_state:
 if "project_format" not in st.session_state:
     st.session_state.project_format = "16:9"
 
+if "project_adaptation" not in st.session_state:
+    st.session_state.project_adaptation = "remplir"
+
+if "project_blur" not in st.session_state:
+    st.session_state.project_blur = 40
+
 if "labo_epoch" not in st.session_state:
     st.session_state.labo_epoch = 0
 
-VIDEO_SIZES = {"16:9": (1280, 720), "9:16": (720, 1280)}
+VIDEO_SIZES = {"16:9": (1280, 720), "9:16": (1080, 1920)}
+
+ADAPTATION_LABELS = {"remplir": "Remplir", "flou": "Flou", "blanc": "Blanc"}
 
 if "voice" not in st.session_state:
     st.session_state.voice = {"audio": "", "cuts": []}
@@ -128,6 +141,8 @@ def persist():
             slug=st.session_state.project_slug,
             transition=st.session_state.project_transition,
             video_format=st.session_state.project_format,
+            mode_adaptation=st.session_state.project_adaptation,
+            intensite_flou=st.session_state.project_blur,
             voice=st.session_state.voice
         )
     except ProjectError as exc:
@@ -150,6 +165,8 @@ def open_project(slug):
     st.session_state.project_saved_at = project["updated_at"]
     st.session_state.project_transition = project["transition"]
     st.session_state.project_format = project.get("format", "16:9")
+    st.session_state.project_adaptation = project.get("mode_adaptation", "remplir")
+    st.session_state.project_blur = project.get("intensite_flou", 40)
     st.session_state.voice = project.get("voice", {"audio": "", "cuts": []})
     st.session_state.editing_scene_id = None
     st.session_state.export_result = None
@@ -171,6 +188,7 @@ def add_scene(duration, style, image, script=""):
         "style": style,
         "image": image,
         "script": str(script or "").strip(),
+        "adaptation": "",
         "audio": "",
         "audio_start": 0.0,
         "audio_end": None
@@ -366,6 +384,7 @@ PROJECT_WIDGET_KEYS = (
     "global_style", "script_import_text",
     "edit_duration", "edit_style", "edit_image", "edit_image_file", "edit_script",
     "export_name", "export_fps", "export_hand", "export_speed", "export_subtitles",
+    "export_adaptation_mode", "export_blur_strength",
 )
 
 
@@ -396,6 +415,8 @@ def start_blank_project(name):
     st.session_state.project_saved_at = None
     st.session_state.project_transition = "cut"
     st.session_state.project_format = "16:9"
+    st.session_state.project_adaptation = "remplir"
+    st.session_state.project_blur = 40
     st.session_state.voice = {"audio": "", "cuts": []}
     st.session_state.editing_scene_id = None
     st.session_state.export_result = None
@@ -456,6 +477,8 @@ with st.sidebar:
                     st.session_state.scenes,
                     transition=st.session_state.project_transition,
                     video_format=st.session_state.project_format,
+                    mode_adaptation=st.session_state.project_adaptation,
+                    intensite_flou=st.session_state.project_blur,
                     voice=st.session_state.voice
                 )
             except ProjectError as exc:
@@ -1023,6 +1046,32 @@ with tab_scenes:
                         if scene.get("script"):
                             st.caption(f"📝 {scene['script'][:60]}")
 
+                        adaptation_options = ["", *ADAPTATION_MODES]
+                        current_adaptation = scene.get("adaptation") or ""
+
+                        if current_adaptation not in adaptation_options:
+                            current_adaptation = ""
+
+                        chosen_adaptation = st.selectbox(
+                            "Adaptation 9:16",
+                            adaptation_options,
+                            index=adaptation_options.index(current_adaptation),
+                            format_func=lambda value: (
+                                "Hériter du réglage global"
+                                if value == ""
+                                else ADAPTATION_LABELS[value]
+                            ),
+                            key=(
+                                f"scene_adaptation_{st.session_state.project_slug}"
+                                f"_{scene['id']}"
+                            ),
+                            help="Par défaut la scène suit le mode choisi dans le Réalisateur."
+                        )
+
+                        if chosen_adaptation != current_adaptation:
+                            scene["adaptation"] = chosen_adaptation
+                            persist()
+
                         if scene.get("audio"):
                             voice_length = scene_voice_length(scene)
 
@@ -1355,6 +1404,56 @@ with tab_realisateur:
         help="Utilise le texte de narration de chaque scène (onglet Scènes)."
     )
 
+    # Adaptation des images au cadre vertical 1080×1920 (format 9:16 seulement).
+    adaptation_mode = None
+    blur_strength = int(st.session_state.project_blur)
+
+    if st.session_state.project_format == "9:16":
+        scene_forces_blur = any(
+            scene.get("adaptation") == "flou"
+            for scene in st.session_state.scenes
+        )
+
+        col_a1, col_a2 = st.columns([2, 1])
+
+        with col_a1:
+            adaptation_choice = st.selectbox(
+                "Mode d'adaptation 9:16",
+                list(ADAPTATION_MODES),
+                index=list(ADAPTATION_MODES).index(
+                    st.session_state.project_adaptation
+                    if st.session_state.project_adaptation in ADAPTATION_MODES
+                    else "remplir"
+                ),
+                format_func=lambda value: ADAPTATION_LABELS[value],
+                key="export_adaptation_mode",
+                help="Comment chaque image remplit le cadre vertical 1080×1920. "
+                     "Une scène peut forcer son propre mode dans l'onglet Scènes."
+            )
+
+            if adaptation_choice != st.session_state.project_adaptation:
+                st.session_state.project_adaptation = adaptation_choice
+                persist()
+
+        if st.session_state.project_adaptation == "flou" or scene_forces_blur:
+            with col_a2:
+                blur_value = st.slider(
+                    "Intensité du flou",
+                    min_value=0,
+                    max_value=80,
+                    value=int(st.session_state.project_blur),
+                    step=1,
+                    key="export_blur_strength"
+                )
+
+            if int(blur_value) != st.session_state.project_blur:
+                st.session_state.project_blur = int(blur_value)
+                persist()
+
+            blur_strength = int(blur_value)
+
+        adaptation_mode = st.session_state.project_adaptation
+
     launch_export = st.button(
         "🎬 Générer le film",
         type="primary",
@@ -1384,6 +1483,8 @@ with tab_realisateur:
                 transition=st.session_state.project_transition,
                 speed=export_speed,
                 subtitles=export_subtitles,
+                adaptation=adaptation_mode,
+                intensite_flou=blur_strength,
                 progress=_on_progress
             )
         except ExportError as exc:
@@ -1403,7 +1504,9 @@ with tab_realisateur:
             st.session_state.export_signature = json.dumps(
                 [st.session_state.scenes, st.session_state.project_transition,
                  export_fps, export_hand, export_speed, export_subtitles,
-                 st.session_state.project_format],
+                 st.session_state.project_format,
+                 st.session_state.project_adaptation,
+                 st.session_state.project_blur],
                 ensure_ascii=False, default=str
             )
             st.success(
@@ -1448,7 +1551,9 @@ with tab_realisateur:
         current_signature = json.dumps(
             [st.session_state.scenes, st.session_state.project_transition,
              export_fps, export_hand, export_speed, export_subtitles,
-             st.session_state.project_format],
+             st.session_state.project_format,
+             st.session_state.project_adaptation,
+             st.session_state.project_blur],
             ensure_ascii=False, default=str
         )
 

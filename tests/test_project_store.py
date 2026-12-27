@@ -264,3 +264,57 @@ def test_format_inconnu_retombe_sur_paysage(workspace):
     save_project('Bizarre', scenes(), video_format='4:3')
 
     assert load_project('bizarre')["format"] == "16:9"
+
+
+# ------------------------------------------------------------------
+# Adaptation 9:16 (schéma v7)
+# ------------------------------------------------------------------
+
+def test_adaptation_de_scene_par_defaut():
+    assert normalize_scene({})["adaptation"] == ""
+
+
+def test_adaptation_de_scene_valide_ou_invalide():
+    assert normalize_scene({"adaptation": "flou"})["adaptation"] == "flou"
+    assert normalize_scene({"adaptation": "bidon"})["adaptation"] == ""
+
+
+def test_adaptation_du_projet_par_defaut(workspace):
+    save_project("Mon film", scenes())
+
+    projet = load_project("mon-film")
+
+    assert projet["mode_adaptation"] == "remplir"
+    assert projet["intensite_flou"] == 40
+
+
+def test_adaptation_du_projet_enregistree(workspace):
+    save_project("Flou", scenes(), mode_adaptation="flou", intensite_flou=55)
+
+    projet = load_project("flou")
+
+    assert projet["mode_adaptation"] == "flou"
+    assert projet["intensite_flou"] == 55
+
+
+def test_intensite_flou_bornee(workspace):
+    save_project("Fort", scenes(), intensite_flou=500)
+
+    assert load_project("fort")["intensite_flou"] == 80
+
+
+def test_mode_adaptation_inconnu_retombe_sur_remplir(workspace):
+    save_project("Bizarre", scenes(), mode_adaptation="bidon")
+
+    assert load_project("bizarre")["mode_adaptation"] == "remplir"
+
+
+def test_schema_v7(workspace):
+    from core.project_store import SCHEMA_VERSION
+
+    save_project("Mon film", scenes())
+
+    brut = json.loads(Path("projects/mon-film.json").read_text(encoding="utf-8"))
+
+    assert SCHEMA_VERSION == 7
+    assert brut["version"] == 7

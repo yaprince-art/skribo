@@ -601,3 +601,26 @@ Les widgets Streamlit gardent leur état en session : gen_text, gen_picto, les u
 ## Vérifications
 
 * 189 tests passent, dont test_nouveau_projet_vide_les_widgets_du_labo (gen_text vide, labo_script vide, gen_picto aucun, global_style Whiteboard, export_name = nouveau projet, uploader sur une clé neuve et vide).
+
+# DEVLOG — Adaptation des images en 9:16 (Remplir / Flou / Blanc)
+
+## Date
+
+27 décembre 2026
+
+## Réalisé
+
+* core/image_fit.py : adapter_format(image_path, largeur=1080, hauteur=1920, mode="remplir", intensite_flou=40) — en mémoire, retourne une image PIL RGB.
+  - remplir : ImageOps.fit (cover + recadrage au centre), aucune barre ;
+  - flou : image nette « contain » centrée sur un fond cover flouté (GaussianBlur, rayon 0–80, défaut 40) et assombri (luminosité × 0,7) ;
+  - blanc : même mise en page sur fond blanc uni.
+* Réalisateur (format 9:16 seulement) : sélecteur « Mode d'adaptation 9:16 » (Remplir / Flou / Blanc, défaut Remplir) + curseur « Intensité du flou » 0–80 (défaut 40), visible si le mode global est Flou ou si au moins une scène est forcée Flou.
+* Onglet Scènes : sur chaque carte, menu « Adaptation 9:16 » : Hériter du réglage global (défaut) / Remplir / Flou / Blanc.
+* Le format 9:16 passe de 720×1280 à 1080×1920.
+* build_film(..., adaptation=None, intensite_flou=40) ; _prepare adapte chaque image au cadre du film avant le croquis. Une scène peut forcer son mode via son champ « adaptation ». Sans adaptation (16:9), comportement inchangé. L'image d'origine n'est jamais modifiée.
+* Persistance schéma v7 : scène.adaptation ("" = hérite), projet.mode_adaptation, projet.intensite_flou. Anciens projets : héritent (Remplir, flou 40).
+* tests/test_image_fit.py (8 tests) + persistance, préparation vidéo et interface.
+
+## Vérifications
+
+* 213 tests passent, dont l'export réel en 1080×1920.

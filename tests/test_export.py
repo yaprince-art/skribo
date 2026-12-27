@@ -134,3 +134,19 @@ def test_export_rapide(workspace, scene_factory):
     assert infos["fps"] == FPS * 2
     assert infos["duration"] == 0.5
     assert Path(infos["path"]).exists()
+
+
+def test_export_avec_adaptation_9_16(workspace, scene_factory):
+    scenes = [scene_factory(1, duration=0.5, style="SpeedPaint")]
+
+    infos = build_film(
+        scenes,
+        "output/adapte.mp4",
+        fps=FPS,
+        size=(108, 192),
+        adaptation="remplir",
+        intensite_flou=40
+    )
+
+    assert Path(infos["path"]).exists()
+    assert tuple(infos["size"]) == (108, 192)

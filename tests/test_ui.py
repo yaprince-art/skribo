@@ -390,7 +390,7 @@ def test_realisateur_genere_le_film(workspace):
     assert at.exception == []
     assert resultat is not None
     assert Path(resultat["path"]).exists()
-    assert tuple(resultat["size"]) == (720, 1280)
+    assert tuple(resultat["size"]) == (1080, 1920)
 
 
 def test_depart_sans_projet_est_vide(workspace):
@@ -448,3 +448,72 @@ def test_supprimer_le_projet_courant_vide_le_storyboard(workspace):
     assert at.exception == []
     assert at.session_state["scenes"] == []
     assert not Path("projects/mon-film.json").exists()
+
+
+def _format_9_16(at):
+    next(s for s in at.selectbox if s.label == "Format de la vidéo").set_value("9:16")
+    return at.run()
+
+
+def test_mode_adaptation_9_16_persiste(workspace):
+    at = _format_9_16(_app_with_scenes())
+
+    assert any(s.label == "Mode d'adaptation 9:16" for s in at.selectbox)
+
+    next(s for s in at.selectbox if s.label == "Mode d'adaptation 9:16").set_value("flou")
+    at = at.run()
+
+    assert at.exception == []
+    assert at.session_state["project_adaptation"] == "flou"
+    assert _project()["mode_adaptation"] == "flou"
+    assert at.session_state["project_blur"] == 40
+
+
+def test_mode_adaptation_absent_en_paysage(workspace):
+    at = _app_with_scenes()
+
+    assert not any(s.label == "Mode d'adaptation 9:16" for s in at.selectbox)
+
+
+def test_curseur_flou_seulement_en_mode_flou(workspace):
+    at = _format_9_16(_app_with_scenes())
+
+    assert not any(s.label == "Intensité du flou" for s in at.slider)
+
+    next(s for s in at.selectbox if s.label == "Mode d'adaptation 9:16").set_value("flou")
+    at = at.run()
+
+    assert any(s.label == "Intensité du flou" for s in at.slider)
+
+    next(s for s in at.slider if s.label == "Intensité du flou").set_value(55)
+    at = at.run()
+
+    assert at.exception == []
+    assert at.session_state["project_blur"] == 55
+    assert _project()["intensite_flou"] == 55
+
+
+def test_adaptation_par_scene_persistee(workspace):
+    at = _app_with_scenes()
+
+    scenes = [s for s in at.selectbox if (s.key or "").startswith("scene_adaptation_")]
+    assert len(scenes) == 3
+
+    scenes[0].set_value("blanc")
+    at = at.run()
+
+    assert at.exception == []
+    assert at.session_state["scenes"][0]["adaptation"] == "blanc"
+    assert _project()["scenes"][0]["adaptation"] == "blanc"
+    assert _project()["scenes"][1]["adaptation"] == ""
+
+
+def test_curseur_flou_si_une_scene_force_flou(workspace):
+    at = _format_9_16(_app_with_scenes())
+
+    next(
+        s for s in at.selectbox if (s.key or "").startswith("scene_adaptation_")
+    ).set_value("flou")
+    at = at.run()
+
+    assert any(s.label == "Intensité du flou" for s in at.slider)

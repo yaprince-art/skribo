@@ -212,3 +212,34 @@ def test_style_colorisation_a_l_export(workspace, sample_scene):
     expected = Image.new("RGB", (200, 200), (255, 255, 255))
     expected.paste(source, ((200 - sketch.width) // 2, (200 - sketch.height) // 2))
     assert np.array_equal(np.asarray(frames[-1]), np.asarray(expected))
+
+
+def test_adaptation_remplir_avant_rendu(workspace, sample_scene):
+    sketch, strokes, source = video_builder._prepare(
+        sample_scene, (108, 192), adaptation="remplir"
+    )
+
+    assert sketch.size == (108, 192)
+    assert source.size == (108, 192)
+
+
+def test_adaptation_par_scene_prime_sur_le_global(workspace, sample_scene):
+    import numpy as np
+
+    from core.image_fit import adapter_format
+
+    sample_scene["adaptation"] = "blanc"
+
+    sketch, strokes, source = video_builder._prepare(
+        sample_scene, (108, 192), adaptation="remplir", intensite_flou=40
+    )
+
+    attendu = adapter_format(sample_scene["image"], 108, 192, "blanc", 40)
+
+    assert np.array_equal(np.asarray(source), np.asarray(attendu))
+
+
+def test_sans_adaptation_comportement_inchange(workspace, sample_scene):
+    sketch, strokes, source = video_builder._prepare(sample_scene, (200, 200))
+
+    assert sketch.size == (133, 200)

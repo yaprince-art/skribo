@@ -16,6 +16,9 @@ scène par scène.
 - Compose un storyboard (scènes, durées, réglages).
 - **Format vidéo au choix** dans l'onglet Scènes : paysage 16:9 ou portrait 9:16
   (enregistré avec le projet).
+- **Adaptation des images au 9:16** (1080×1920) : `Remplir` (l'image couvre le
+  cadre, recadrée au centre), `Flou` (fond flouté/assombri, intensité 0–80) ou
+  `Blanc`. Réglage global dans le Réalisateur, surcharge par scène dans Scènes.
 - **Texte de narration par scène** : découpe automatique de la voix selon le script,
   et **sous-titres incrustés** en option.
 - Exporte un film **MP4** avec transitions, vitesse et **voix off importée**.

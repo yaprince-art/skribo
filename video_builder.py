@@ -20,6 +20,7 @@ from pathlib import Path
 from PIL import Image
 
 from core.hand import get_current_tip, hand_size_for, overlay_hand
+from core.image_fit import adapter_format
 from core.paths import TEMP_DIR
 from core.render import (
     SPEEDPAINT_STYLES,
@@ -56,16 +57,27 @@ def total_frames(scenes, fps, durations=None):
     return sum(frame_count(duration, fps) for duration in durations)
 
 
-def _prepare(scene, size, number=1):
-    """Prépare une scène, avec des messages d'erreur compréhensibles."""
+def _prepare(scene, size, number=1, adaptation=None, intensite_flou=40):
+    """Prépare une scène, avec des messages d'erreur compréhensibles.
+
+    Si `adaptation` est fourni (mode global : remplir / flou / blanc), l'image
+    est d'abord adaptée au cadre `size` — la scène peut forcer son propre mode
+    via son champ « adaptation ». L'image d'origine n'est jamais modifiée.
+    """
     path = Path(scene["image"])
 
     if not path.exists():
         raise ExportError(f"Image introuvable pour la scène {number} : {path}")
 
     try:
-        sketch, strokes = prepare_scene(path, size)
-        source = load_image(path).resize(sketch.size, Image.LANCZOS)
+        if adaptation:
+            mode = scene.get("adaptation") or adaptation
+            image = adapter_format(path, size[0], size[1], mode, intensite_flou)
+            sketch, strokes = prepare_scene(image, size)
+            source = image.convert("RGB").resize(sketch.size, Image.LANCZOS)
+        else:
+            sketch, strokes = prepare_scene(path, size)
+            source = load_image(path).resize(sketch.size, Image.LANCZOS)
     except Exception as exc:
         raise ExportError(
             f"Impossible de préparer la scène {number} : {exc}"
@@ -242,6 +254,8 @@ def build_film(
     transition=DEFAULT_TRANSITION,
     speed=1.0,
     subtitles=False,
+    adaptation=None,
+    intensite_flou=40,
     progress=None,
     temp_dir=None,
 ):
@@ -308,7 +322,11 @@ def build_film(
                 f"Préparation de la scène {index + 1}/{len(scenes)}"
             )
 
-            sketch, strokes, source = _prepare(scene, size, index + 1)
+            sketch, strokes, source = _prepare(
+                scene, size, index + 1,
+                adaptation=adaptation,
+                intensite_flou=intensite_flou
+            )
 
             cues = None
 
