@@ -624,3 +624,21 @@ Les widgets Streamlit gardent leur état en session : gen_text, gen_picto, les u
 ## Vérifications
 
 * 213 tests passent, dont l'export réel en 1080×1920.
+
+# DEVLOG — Main illustrée au crayon : tailles, teintes de peau, ancrage de la pointe
+
+## Date
+
+27 décembre 2026
+
+## Réalisé
+
+* assets/images : hand_pencil_{claire,moyenne,foncee}.png (mains au crayon, découpées des 3 visuels fournis : fond blanc -> alpha, bords décontaminés) + pencil_seul.png (crayon seul reconstruit depuis la référence moyenne) + hand_pencil.json (fichier, taille, ancre de pointe).
+* core/hand.py : tailles aucune / moyenne / grande ; ratios 0,32 (Grande) et 0,22 (Moyenne) ; resolve_hand_size(style, global, scene) -> Grande en Whiteboard, Moyenne en SpeedPaint, Aucune en Colorisation ; load_illustration (redim + ancre), overlay_illustrated_hand, overlay_pencil (avec clipping), pencil_width_for ; hand_size_for accepte la taille.
+* video_builder.py : _scene_frames(hand_size=, hand_tone=) -> Whiteboard = photo main + marqueur, SpeedPaint / Colorisation = main illustrée, « aucune » = crayon seul. build_film(..., hand_size="auto", hand_tone="moyenne") résout la taille de chaque scène (surcharge de scène prioritaire).
+* app.py : Réalisateur -> sélecteur « Taille de la main » (Selon le style (auto) / Aucune (crayon seul) / Moyenne / Grande) et « Teinte de peau » (Claire / Moyenne / Foncée), visible seulement si une main est affichée ; la case « Main animée » est retirée. Onglet Scènes -> menu « Taille de la main » par scène (Hériter du réglage global / Aucune / Moyenne / Grande).
+* Persistance schéma v8 : projet hand_size (« auto ») et hand_tone (« moyenne ») ; scène hand_size ("" = hérite). Anciens projets : valeurs par défaut.
+
+## Vérifications
+
+* 234 tests passent (dont nouveaux : ancres, résolution par style, surcharges, overlays, UI, export réel).

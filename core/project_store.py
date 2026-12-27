@@ -31,6 +31,13 @@ from core.image_fit import (
     MAX_BLUR,
     MIN_BLUR,
 )
+from core.hand import (
+    DEFAULT_HAND_SIZE,
+    DEFAULT_HAND_TONE,
+    HAND_SIZES,
+    HAND_SIZE_CHOICES,
+    HAND_TONES,
+)
 from core.scenes import STYLES
 
 
@@ -38,7 +45,7 @@ IMAGES_DIR = STATIC_IMAGES
 AUDIO_DIR = AUDIO_IMPORTS_DIR
 CURRENT_MARKER = ".current"
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 IMAGE_EXTENSIONS = (".png", ".jpg", ".jpeg", ".webp")
 AUDIO_EXTENSIONS = (".mp3", ".wav", ".m4a", ".ogg", ".aac", ".flac", ".opus")
 TRANSITIONS = ("cut", "fade")
@@ -109,6 +116,11 @@ def normalize_scene(scene, scene_id=None):
     if adaptation not in ADAPTATION_MODES:
         adaptation = ""
 
+    # "" = la scène hérite de la taille de main globale.
+    hand_size = str(scene.get("hand_size") or "").strip().lower()
+    if hand_size not in HAND_SIZES:
+        hand_size = ""
+
     try:
         number = int(scene.get("id", scene_id or 1))
     except (TypeError, ValueError):
@@ -137,6 +149,7 @@ def normalize_scene(scene, scene_id=None):
         "image": str(scene.get("image") or "").strip(),
         "script": str(scene.get("script") or "").strip()[:MAX_SCRIPT],
         "adaptation": adaptation,
+        "hand_size": hand_size,
         "audio": str(scene.get("audio") or "").strip(),
         "audio_start": round(audio_start, 3),
         "audio_end": round(audio_end, 3) if audio_end is not None else None,
@@ -226,7 +239,8 @@ def list_projects():
 
 def save_project(name, scenes, slug=None, transition=DEFAULT_TRANSITION, voice=None,
                  video_format=DEFAULT_FORMAT, mode_adaptation=DEFAULT_ADAPTATION,
-                 intensite_flou=DEFAULT_BLUR):
+                 intensite_flou=DEFAULT_BLUR, hand_size=DEFAULT_HAND_SIZE,
+                 hand_tone=DEFAULT_HAND_TONE):
     """Écrit le projet sur disque (écriture atomique)."""
     scenes = normalize_scenes(scenes)
 
@@ -247,6 +261,12 @@ def save_project(name, scenes, slug=None, transition=DEFAULT_TRANSITION, voice=N
 
     intensite_flou = normalize_blur_strength(intensite_flou)
 
+    if hand_size not in HAND_SIZE_CHOICES:
+        hand_size = DEFAULT_HAND_SIZE
+
+    if hand_tone not in HAND_TONES:
+        hand_tone = DEFAULT_HAND_TONE
+
     _ensure_dir(PROJECTS_DIR)
 
     data = {
@@ -258,6 +278,8 @@ def save_project(name, scenes, slug=None, transition=DEFAULT_TRANSITION, voice=N
         "format": video_format,
         "mode_adaptation": mode_adaptation,
         "intensite_flou": intensite_flou,
+        "hand_size": hand_size,
+        "hand_tone": hand_tone,
         "voice": normalize_voice(voice),
         "scenes": scenes,
     }
@@ -319,6 +341,16 @@ def load_project(slug):
             else DEFAULT_ADAPTATION
         ),
         "intensite_flou": normalize_blur_strength(data.get("intensite_flou")),
+        "hand_size": (
+            data.get("hand_size")
+            if data.get("hand_size") in HAND_SIZE_CHOICES
+            else DEFAULT_HAND_SIZE
+        ),
+        "hand_tone": (
+            data.get("hand_tone")
+            if data.get("hand_tone") in HAND_TONES
+            else DEFAULT_HAND_TONE
+        ),
         "voice": normalize_voice(data.get("voice")),
         "scenes": scenes,
     }

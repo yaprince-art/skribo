@@ -43,6 +43,7 @@ from core.project_store import (
 )
 from core.scenes import STYLES
 from core.image_fit import ADAPTATION_MODES
+from core.hand import HAND_TONES, resolve_hand_size
 from video_builder import ExportError, build_film, safe_film_name
 
 
@@ -78,6 +79,8 @@ if "scenes" not in st.session_state:
         st.session_state.project_format = loaded_project.get("format", "16:9")
         st.session_state.project_adaptation = loaded_project.get("mode_adaptation", "remplir")
         st.session_state.project_blur = loaded_project.get("intensite_flou", 40)
+        st.session_state.project_hand_size = loaded_project.get("hand_size", "auto")
+        st.session_state.project_hand_tone = loaded_project.get("hand_tone", "moyenne")
         st.session_state.voice = loaded_project.get("voice", {"audio": "", "cuts": []})
         st.session_state.project_notice = f"Projet « {loaded_project['name']} » rechargé."
     else:
@@ -90,6 +93,8 @@ if "scenes" not in st.session_state:
         st.session_state.project_format = "16:9"
         st.session_state.project_adaptation = "remplir"
         st.session_state.project_blur = 40
+        st.session_state.project_hand_size = "auto"
+        st.session_state.project_hand_tone = "moyenne"
         st.session_state.voice = {"audio": "", "cuts": []}
         st.session_state.project_notice = None
 
@@ -108,12 +113,26 @@ if "project_adaptation" not in st.session_state:
 if "project_blur" not in st.session_state:
     st.session_state.project_blur = 40
 
+if "project_hand_size" not in st.session_state:
+    st.session_state.project_hand_size = "auto"
+
+if "project_hand_tone" not in st.session_state:
+    st.session_state.project_hand_tone = "moyenne"
+
 if "labo_epoch" not in st.session_state:
     st.session_state.labo_epoch = 0
 
 VIDEO_SIZES = {"16:9": (1280, 720), "9:16": (1080, 1920)}
 
 ADAPTATION_LABELS = {"remplir": "Remplir", "flou": "Flou", "blanc": "Blanc"}
+
+HAND_SIZE_LABELS = {
+    "auto": "Selon le style (auto)",
+    "aucune": "Aucune (crayon seul)",
+    "moyenne": "Moyenne",
+    "grande": "Grande",
+}
+HAND_TONE_LABELS = {"claire": "Claire", "moyenne": "Moyenne", "foncee": "Foncée"}
 
 if "voice" not in st.session_state:
     st.session_state.voice = {"audio": "", "cuts": []}
@@ -143,6 +162,8 @@ def persist():
             video_format=st.session_state.project_format,
             mode_adaptation=st.session_state.project_adaptation,
             intensite_flou=st.session_state.project_blur,
+            hand_size=st.session_state.project_hand_size,
+            hand_tone=st.session_state.project_hand_tone,
             voice=st.session_state.voice
         )
     except ProjectError as exc:
@@ -167,6 +188,8 @@ def open_project(slug):
     st.session_state.project_format = project.get("format", "16:9")
     st.session_state.project_adaptation = project.get("mode_adaptation", "remplir")
     st.session_state.project_blur = project.get("intensite_flou", 40)
+    st.session_state.project_hand_size = project.get("hand_size", "auto")
+    st.session_state.project_hand_tone = project.get("hand_tone", "moyenne")
     st.session_state.voice = project.get("voice", {"audio": "", "cuts": []})
     st.session_state.editing_scene_id = None
     st.session_state.export_result = None
@@ -189,6 +212,7 @@ def add_scene(duration, style, image, script=""):
         "image": image,
         "script": str(script or "").strip(),
         "adaptation": "",
+        "hand_size": "",
         "audio": "",
         "audio_start": 0.0,
         "audio_end": None
@@ -383,8 +407,9 @@ PROJECT_WIDGET_KEYS = (
     "scenes_duration", "scenes_style", "scenes_image", "scenes_image_file", "scenes_script",
     "global_style", "script_import_text",
     "edit_duration", "edit_style", "edit_image", "edit_image_file", "edit_script",
-    "export_name", "export_fps", "export_hand", "export_speed", "export_subtitles",
+    "export_name", "export_fps", "export_speed", "export_subtitles",
     "export_adaptation_mode", "export_blur_strength",
+    "export_hand_size", "export_hand_tone",
 )
 
 
@@ -417,6 +442,8 @@ def start_blank_project(name):
     st.session_state.project_format = "16:9"
     st.session_state.project_adaptation = "remplir"
     st.session_state.project_blur = 40
+    st.session_state.project_hand_size = "auto"
+    st.session_state.project_hand_tone = "moyenne"
     st.session_state.voice = {"audio": "", "cuts": []}
     st.session_state.editing_scene_id = None
     st.session_state.export_result = None
@@ -479,6 +506,8 @@ with st.sidebar:
                     video_format=st.session_state.project_format,
                     mode_adaptation=st.session_state.project_adaptation,
                     intensite_flou=st.session_state.project_blur,
+                    hand_size=st.session_state.project_hand_size,
+                    hand_tone=st.session_state.project_hand_tone,
                     voice=st.session_state.voice
                 )
             except ProjectError as exc:
@@ -1072,6 +1101,32 @@ with tab_scenes:
                             scene["adaptation"] = chosen_adaptation
                             persist()
 
+                        hand_size_options = ["", "aucune", "moyenne", "grande"]
+                        current_scene_hand = scene.get("hand_size") or ""
+
+                        if current_scene_hand not in hand_size_options:
+                            current_scene_hand = ""
+
+                        chosen_scene_hand = st.selectbox(
+                            "Taille de la main",
+                            hand_size_options,
+                            index=hand_size_options.index(current_scene_hand),
+                            format_func=lambda value: (
+                                "Hériter du réglage global"
+                                if value == ""
+                                else HAND_SIZE_LABELS[value]
+                            ),
+                            key=(
+                                f"scene_hand_{st.session_state.project_slug}"
+                                f"_{scene['id']}"
+                            ),
+                            help="Par défaut la scène suit le réglage du Réalisateur."
+                        )
+
+                        if chosen_scene_hand != current_scene_hand:
+                            scene["hand_size"] = chosen_scene_hand
+                            persist()
+
                         if scene.get("audio"):
                             voice_length = scene_voice_length(scene)
 
@@ -1383,8 +1438,6 @@ with tab_realisateur:
         )
 
     with st.expander("⚙️ Options avancées"):
-        export_hand = st.checkbox("Main animée", value=True, key="export_hand")
-
         if has_audio:
             export_speed = 1.0
             st.caption("Vitesse 1× — imposée par la voix off.")
@@ -1403,6 +1456,59 @@ with tab_realisateur:
         key="export_subtitles",
         help="Utilise le texte de narration de chaque scène (onglet Scènes)."
     )
+
+    # Taille de la main : auto par style, ou forcée ; surcharge par scène.
+    def _effective_hand(scene):
+        return resolve_hand_size(
+            scene.get("style", "Whiteboard"),
+            st.session_state.project_hand_size,
+            scene.get("hand_size") or ""
+        )
+
+    col_h1, col_h2 = st.columns([2, 1])
+
+    with col_h1:
+        hand_size_choice = st.selectbox(
+            "Taille de la main",
+            list(HAND_SIZE_LABELS),
+            index=list(HAND_SIZE_LABELS).index(
+                st.session_state.project_hand_size
+                if st.session_state.project_hand_size in HAND_SIZE_LABELS
+                else "auto"
+            ),
+            format_func=lambda value: HAND_SIZE_LABELS[value],
+            key="export_hand_size",
+            help="Auto : Grande en Whiteboard, Moyenne en SpeedPaint, "
+                 "Aucune (crayon seul) en Colorisation. "
+                 "Une scène peut forcer sa taille dans l'onglet Scènes."
+        )
+
+        if hand_size_choice != st.session_state.project_hand_size:
+            st.session_state.project_hand_size = hand_size_choice
+            persist()
+
+    hand_shown = any(
+        _effective_hand(scene) != "aucune" for scene in st.session_state.scenes
+    )
+
+    if hand_shown:
+        with col_h2:
+            hand_tone_choice = st.selectbox(
+                "Teinte de peau",
+                list(HAND_TONES),
+                index=list(HAND_TONES).index(
+                    st.session_state.project_hand_tone
+                    if st.session_state.project_hand_tone in HAND_TONES
+                    else "moyenne"
+                ),
+                format_func=lambda value: HAND_TONE_LABELS[value],
+                key="export_hand_tone",
+                help="Pour la main illustrée (SpeedPaint et Colorisation)."
+            )
+
+            if hand_tone_choice != st.session_state.project_hand_tone:
+                st.session_state.project_hand_tone = hand_tone_choice
+                persist()
 
     # Adaptation des images au cadre vertical 1080×1920 (format 9:16 seulement).
     adaptation_mode = None
@@ -1479,12 +1585,13 @@ with tab_realisateur:
                 target,
                 fps=export_fps,
                 size=VIDEO_SIZES[st.session_state.project_format],
-                with_hand=export_hand,
                 transition=st.session_state.project_transition,
                 speed=export_speed,
                 subtitles=export_subtitles,
                 adaptation=adaptation_mode,
                 intensite_flou=blur_strength,
+                hand_size=st.session_state.project_hand_size,
+                hand_tone=st.session_state.project_hand_tone,
                 progress=_on_progress
             )
         except ExportError as exc:
@@ -1503,7 +1610,8 @@ with tab_realisateur:
             st.session_state.export_result = infos
             st.session_state.export_signature = json.dumps(
                 [st.session_state.scenes, st.session_state.project_transition,
-                 export_fps, export_hand, export_speed, export_subtitles,
+                 export_fps, export_speed, export_subtitles,
+                 st.session_state.project_hand_size, st.session_state.project_hand_tone,
                  st.session_state.project_format,
                  st.session_state.project_adaptation,
                  st.session_state.project_blur],
@@ -1550,7 +1658,8 @@ with tab_realisateur:
 
         current_signature = json.dumps(
             [st.session_state.scenes, st.session_state.project_transition,
-             export_fps, export_hand, export_speed, export_subtitles,
+             export_fps, export_speed, export_subtitles,
+                 st.session_state.project_hand_size, st.session_state.project_hand_tone,
              st.session_state.project_format,
              st.session_state.project_adaptation,
              st.session_state.project_blur],

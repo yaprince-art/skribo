@@ -58,6 +58,13 @@ def workspace(tmp_path, monkeypatch):
     shutil.copy2(ROOT / "assets/images/logo.png", images / "logo.png")
     shutil.copy2(ROOT / "assets/images/hand.png", images / "hand.png")
 
+    # Nouveaux assets illustrés (mains au crayon, 3 teintes + crayon seul).
+    for asset in (ROOT / "assets/images").glob("hand_pencil*"):
+        shutil.copy2(asset, images / asset.name)
+
+    if (ROOT / "assets/images/pencil_seul.png").exists():
+        shutil.copy2(ROOT / "assets/images/pencil_seul.png", images / "pencil_seul.png")
+
     make_test_image(images / "Nur.jpeg")
 
     for folder in ("assets/uploads", "assets/generated", "assets/audio/imports", "output", "temp"):

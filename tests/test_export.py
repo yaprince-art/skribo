@@ -150,3 +150,19 @@ def test_export_avec_adaptation_9_16(workspace, scene_factory):
 
     assert Path(infos["path"]).exists()
     assert tuple(infos["size"]) == (108, 192)
+
+
+def test_export_avec_main_illustree(workspace, scene_factory):
+    scenes = [scene_factory(1, duration=0.5, style="SpeedPaint")]
+
+    infos = build_film(
+        scenes,
+        "output/main_speedpaint.mp4",
+        fps=FPS,
+        size=(180, 320),
+        hand_size="moyenne",
+        hand_tone="claire"
+    )
+
+    assert Path(infos["path"]).exists()
+    assert tuple(infos["size"]) == (180, 320)

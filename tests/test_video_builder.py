@@ -243,3 +243,52 @@ def test_sans_adaptation_comportement_inchange(workspace, sample_scene):
     sketch, strokes, source = video_builder._prepare(sample_scene, (200, 200))
 
     assert sketch.size == (133, 200)
+
+
+def test_main_illustree_selon_la_taille(workspace, sample_scene):
+    import numpy as np
+
+    from core.render import load_image, prepare_scene
+
+    sketch, strokes = prepare_scene(sample_scene["image"], (200, 200))
+    source = load_image(sample_scene["image"]).resize(sketch.size)
+
+    def derniere(hand_size):
+        frames = list(
+            video_builder._scene_frames(
+                sketch, strokes, 1.0, 8, (200, 200),
+                True, 3, "SpeedPaint",
+                source=source, hand_size=hand_size
+            )
+        )
+        return np.asarray(frames[-1])
+
+    moyenne = derniere("moyenne")
+    aucune = derniere("aucune")
+
+    # une main illustrée est dessinée en Moyenne ; en Aucune, le crayon seul l'est aussi
+    assert not np.array_equal(moyenne, np.asarray(source))
+    assert not np.array_equal(aucune, np.asarray(source))
+    assert not np.array_equal(moyenne, aucune)
+
+
+def test_main_par_defaut_selon_le_style(workspace, sample_scene):
+    import numpy as np
+
+    from core.render import load_image, prepare_scene
+
+    sketch, strokes = prepare_scene(sample_scene["image"], (200, 200))
+    source = load_image(sample_scene["image"]).resize(sketch.size)
+
+    def derniere(style):
+        frames = list(
+            video_builder._scene_frames(
+                sketch, strokes, 1.0, 8, (200, 200),
+                True, 3, style,
+                source=source, hand_size="auto"
+            )
+        )
+        return np.asarray(frames[-1])
+
+    # en SpeedPaint auto => Moyenne (main illustrée) ; Colorisation auto => Aucune (crayon seul)
+    assert not np.array_equal(derniere("SpeedPaint"), derniere("Colorisation"))

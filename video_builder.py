@@ -19,7 +19,16 @@ from pathlib import Path
 
 from PIL import Image
 
-from core.hand import get_current_tip, hand_size_for, overlay_hand
+from core.hand import (
+    get_current_tip,
+    hand_ratio,
+    hand_size_for,
+    overlay_hand,
+    overlay_illustrated_hand,
+    overlay_pencil,
+    pencil_width_for,
+    resolve_hand_size,
+)
 from core.image_fit import adapter_format
 from core.paths import TEMP_DIR
 from core.render import (
@@ -172,7 +181,9 @@ def _scene_frames(
     cues=None,
     fade_in=0,
     fade_out=0,
-    source=None
+    source=None,
+    hand_size="auto",
+    hand_tone="moyenne"
 ):
     """Génère les images d'une scène, centrées sur le fond du style."""
     canvas_w, canvas_h = size
@@ -203,7 +214,7 @@ def _scene_frames(
         def hand_tip(progress):
             return get_current_tip(strokes, progress)
 
-    hand_size = hand_size_for(sketch.width, sketch.height)
+    resolved_hand = resolve_hand_size(style, hand_size) if hand_size == "auto" else hand_size
     count = frame_count(duration, fps)
 
     backdrop = Image.new("RGB", (canvas_w, canvas_h), background)
@@ -217,7 +228,26 @@ def _scene_frames(
             tip = hand_tip(progress)
 
             if tip is not None:
-                frame = overlay_hand(frame, tip, size=hand_size).convert("RGB")
+                if resolved_hand == "aucune":
+                    # Mode « Aucune » : le crayon seul suit le tracé.
+                    width = pencil_width_for(sketch.width, sketch.height)
+                    frame = overlay_pencil(frame, tip, width).convert("RGB")
+                elif style == "Whiteboard":
+                    # Whiteboard garde la photo d'origine main + marqueur.
+                    frame = overlay_hand(
+                        frame,
+                        tip,
+                        size=hand_size_for(sketch.width, sketch.height, resolved_hand)
+                    ).convert("RGB")
+                else:
+                    # SpeedPaint / Colorisation : main illustrée au crayon.
+                    width = max(
+                        1,
+                        int(min(sketch.width, sketch.height) * hand_ratio(resolved_hand))
+                    )
+                    frame = overlay_illustrated_hand(
+                        frame, tip, width, tone=hand_tone
+                    ).convert("RGB")
 
         if cues:
             text = cue_at(cues, (index + 0.5) / count * duration)
@@ -256,6 +286,8 @@ def build_film(
     subtitles=False,
     adaptation=None,
     intensite_flou=40,
+    hand_size="auto",
+    hand_tone="moyenne",
     progress=None,
     temp_dir=None,
 ):
@@ -336,6 +368,11 @@ def build_film(
             fade_in = fade_frames if (transition == "fade" and not is_first) else 0
             fade_out = fade_frames if (transition == "fade" and not is_last) else 0
 
+            scene_style = scene.get("style", "Whiteboard")
+            effective_hand_size = resolve_hand_size(
+                scene_style, hand_size, scene.get("hand_size") or ""
+            )
+
             for frame in _scene_frames(
                 sketch,
                 strokes,
@@ -344,11 +381,13 @@ def build_film(
                 size,
                 with_hand,
                 thickness,
-                scene.get("style", "Whiteboard"),
+                scene_style,
                 cues=cues,
                 fade_in=fade_in,
                 fade_out=fade_out,
-                source=source
+                source=source,
+                hand_size=effective_hand_size,
+                hand_tone=hand_tone
             ):
                 frame_file = working_dir / f"frame_{rendered:06d}.png"
                 # compress_level=1 : ecriture ~40 % plus rapide que le

@@ -19,6 +19,11 @@ scène par scène.
 - **Adaptation des images au 9:16** (1080×1920) : `Remplir` (l'image couvre le
   cadre, recadrée au centre), `Flou` (fond flouté/assombri, intensité 0–80) ou
   `Blanc`. Réglage global dans le Réalisateur, surcharge par scène dans Scènes.
+- **Main illustrée au crayon** (3 teintes de peau : claire, moyenne, foncée) pour
+  SpeedPaint et Colorisation, main photo + marqueur pour Whiteboard. Taille
+  **Auto** selon le style (Grande en Whiteboard, Moyenne en SpeedPaint, Aucune =
+  crayon seul en Colorisation), réglable dans le Réalisateur et surchargeable
+  par scène ; la pointe est ancrée sur le tracé.
 - **Texte de narration par scène** : découpe automatique de la voix selon le script,
   et **sous-titres incrustés** en option.
 - Exporte un film **MP4** avec transitions, vitesse et **voix off importée**.

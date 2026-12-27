@@ -517,3 +517,87 @@ def test_curseur_flou_si_une_scene_force_flou(workspace):
     at = at.run()
 
     assert any(s.label == "Intensité du flou" for s in at.slider)
+
+
+# ------------------------------------------------------------------
+# Taille de la main + teinte de peau
+# ------------------------------------------------------------------
+
+def test_taille_main_par_defaut_auto(workspace):
+    at = run_app()
+
+    assert at.session_state["project_hand_size"] == "auto"
+    assert at.session_state["project_hand_tone"] == "moyenne"
+
+
+def test_taille_main_persistee(workspace):
+    at = _app_with_scenes()
+
+    boite = next(s for s in at.selectbox if (s.key or "") == "export_hand_size")
+    assert boite.options == [
+        "Selon le style (auto)", "Aucune (crayon seul)", "Moyenne", "Grande"
+    ]
+
+    boite.set_value("grande")
+    at = at.run()
+
+    assert at.exception == []
+    assert at.session_state["project_hand_size"] == "grande"
+    assert _project()["hand_size"] == "grande"
+
+
+def test_taille_main_par_scene_persistee(workspace):
+    at = _app_with_scenes()
+
+    scenes_main = [
+        s for s in at.selectbox if (s.key or "").startswith("scene_hand_")
+    ]
+    assert len(scenes_main) == 3
+
+    scenes_main[0].set_value("moyenne")
+    at = at.run()
+
+    assert at.exception == []
+    assert at.session_state["scenes"][0]["hand_size"] == "moyenne"
+    assert _project()["scenes"][0]["hand_size"] == "moyenne"
+    assert _project()["scenes"][1]["hand_size"] == ""
+
+
+def test_teinte_affichee_seulement_si_une_main_est_affichee(workspace):
+    at = _app_with_scenes()  # Whiteboard + auto => Grande => une main est là
+
+    assert any((s.key or "") == "export_hand_tone" for s in at.selectbox)
+
+    next(s for s in at.selectbox if (s.key or "") == "export_hand_size").set_value("aucune")
+    at = at.run()
+    # le projet vient d'être enregistré : son slug change, les clés des
+    # widgets par scène sont recréées au rendu suivant.
+    at = at.run()
+
+    assert not any((s.key or "") == "export_hand_tone" for s in at.selectbox)
+
+    # une scène qui force Grande : la main (et la teinte) revient
+    next(
+        s for s in at.selectbox if (s.key or "").startswith("scene_hand_")
+    ).set_value("grande")
+    at = at.run()
+
+    assert any((s.key or "") == "export_hand_tone" for s in at.selectbox)
+
+    next(s for s in at.selectbox if (s.key or "") == "export_hand_tone").set_value("foncee")
+    at = at.run()
+
+    assert at.session_state["project_hand_tone"] == "foncee"
+    assert _project()["hand_tone"] == "foncee"
+
+
+def test_teinte_absente_en_colorisation_auto(workspace):
+    at = _app_with_scenes()
+
+    for scene in at.session_state["scenes"]:
+        scene["style"] = "Colorisation"
+
+    at = at.run()
+
+    # Colorisation + auto => Aucune (crayon seul) => pas de main, pas de teinte
+    assert not any((s.key or "") == "export_hand_tone" for s in at.selectbox)

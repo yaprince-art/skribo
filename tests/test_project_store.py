@@ -309,12 +309,55 @@ def test_mode_adaptation_inconnu_retombe_sur_remplir(workspace):
     assert load_project("bizarre")["mode_adaptation"] == "remplir"
 
 
-def test_schema_v7(workspace):
+def test_schema_v8(workspace):
     from core.project_store import SCHEMA_VERSION
 
     save_project("Mon film", scenes())
 
     brut = json.loads(Path("projects/mon-film.json").read_text(encoding="utf-8"))
 
-    assert SCHEMA_VERSION == 7
-    assert brut["version"] == 7
+    assert SCHEMA_VERSION == 8
+    assert brut["version"] == 8
+
+
+# ------------------------------------------------------------------
+# Taille de la main / teinte de peau (schéma v8)
+# ------------------------------------------------------------------
+
+def test_hand_size_de_scene_par_defaut():
+    assert normalize_scene({})["hand_size"] == ""
+
+
+def test_hand_size_de_scene_valide_ou_invalide():
+    assert normalize_scene({"hand_size": "grande"})["hand_size"] == "grande"
+    assert normalize_scene({"hand_size": "bidon"})["hand_size"] == ""
+
+
+def test_taille_main_du_projet_par_defaut(workspace):
+    save_project("Mon film", scenes())
+
+    projet = load_project("mon-film")
+
+    assert projet["hand_size"] == "auto"
+    assert projet["hand_tone"] == "moyenne"
+
+
+def test_taille_main_et_teinte_enregistrees(workspace):
+    save_project("Main", scenes(), hand_size="grande", hand_tone="foncee")
+
+    projet = load_project("main")
+
+    assert projet["hand_size"] == "grande"
+    assert projet["hand_tone"] == "foncee"
+
+
+def test_taille_main_inconnue_retombe_sur_auto(workspace):
+    save_project("Bizarre", scenes(), hand_size="bidon")
+
+    assert load_project("bizarre")["hand_size"] == "auto"
+
+
+def test_teinte_inconnue_retombe_sur_moyenne(workspace):
+    save_project("Bizarre", scenes(), hand_tone="bidon")
+
+    assert load_project("bizarre")["hand_tone"] == "moyenne"

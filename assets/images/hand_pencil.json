@@ -1,0 +1,38 @@
+{
+  "claire": {
+    "file": "hand_pencil_claire.png",
+    "width": 763,
+    "height": 536,
+    "tip": [
+      2.0,
+      531.0
+    ]
+  },
+  "moyenne": {
+    "file": "hand_pencil_moyenne.png",
+    "width": 746,
+    "height": 523,
+    "tip": [
+      2.0,
+      518.5
+    ]
+  },
+  "foncee": {
+    "file": "hand_pencil_foncee.png",
+    "width": 763,
+    "height": 536,
+    "tip": [
+      2.0,
+      531.0
+    ]
+  },
+  "pencil": {
+    "file": "pencil_seul.png",
+    "width": 568,
+    "height": 521,
+    "tip": [
+      2.0,
+      518.0
+    ]
+  }
+}
