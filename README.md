@@ -27,6 +27,9 @@ scène par scène.
 - **Texte de narration par scène** : découpe automatique de la voix selon le script,
   et **sous-titres incrustés** en option.
 - Exporte un film **MP4** avec transitions, vitesse et **voix off importée**.
+  4 transitions au choix (réglage global en haut de Scènes) : **Coupure**,
+  **Fondu**, **Zoom** (zoom avant doux, 0,5 s) et **Glissement** (la scène
+  suivante glisse depuis la droite, 0,5 s).
 - **Découpe la voix off** : un seul fichier importé, des points de coupe
   (à la main ou aux silences), un segment par scène.
 - Génère des visuels si l'on n'a pas d'image à importer.

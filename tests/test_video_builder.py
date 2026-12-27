@@ -31,7 +31,7 @@ def test_storyboard_vide(tmp_path):
 
 def test_transition_inconnue(tmp_path, sample_scene):
     with pytest.raises(ExportError):
-        build_film([sample_scene], tmp_path / "x.mp4", transition="zoom")
+        build_film([sample_scene], tmp_path / "x.mp4", transition="bizarre")
 
 
 def test_vitesse_invalide(tmp_path, sample_scene):

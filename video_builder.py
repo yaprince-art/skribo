@@ -42,6 +42,7 @@ from core.render import (
 from core.speedpaint import painter_from_source
 from core.text import draw_caption
 from core.subtitles import build_cues, cue_at
+from core.transitions import slide_frame, transition_frame_count, zoom_frame
 from core.text import draw_caption
 from core.audio_track import audio_duration
 
@@ -50,7 +51,7 @@ DEFAULT_FPS = 24
 DEFAULT_SIZE = (1280, 720)
 DEFAULT_THICKNESS = 3
 DEFAULT_TRANSITION = "cut"
-TRANSITIONS = ("cut", "fade")
+TRANSITIONS = ("cut", "fade", "zoom", "slide")
 FADE_SECONDS = 0.3
 CAPTION_INK = (25, 25, 25)
 NARRATION_MARGIN = 0.25
@@ -330,12 +331,14 @@ def build_film(
     expected = total_frames(scenes, fps, durations)
 
     fade_frames = max(2, int(fps * FADE_SECONDS)) if transition == "fade" else 0
+    animes = transition in ("zoom", "slide")
 
     base_temp = Path(temp_dir) if temp_dir else TEMP_DIR
     base_temp.mkdir(parents=True, exist_ok=True)
     working_dir = Path(tempfile.mkdtemp(prefix="skribo_export_", dir=str(base_temp)))
 
     frame_paths = []
+    scene_frame_counts = []
     started = time.perf_counter()
 
     def report(fraction, message):
@@ -373,6 +376,8 @@ def build_film(
                 scene_style, hand_size, scene.get("hand_size") or ""
             )
 
+            frames_avant = len(frame_paths)
+
             for frame in _scene_frames(
                 sketch,
                 strokes,
@@ -400,6 +405,42 @@ def build_film(
                     rendered / expected,
                     f"Scène {index + 1}/{len(scenes)} — image {rendered}/{expected}"
                 )
+
+            scene_frame_counts.append(len(frame_paths) - frames_avant)
+
+        if animes and len(scenes) > 1:
+            # Zoom / Glissement : les premières images de la scène suivante
+            # sont composées avec la dernière image de la scène précédente.
+            duree_images = transition_frame_count(fps)
+            depart = 0
+
+            for numero in range(len(scenes) - 1):
+                debut_suivante = depart + scene_frame_counts[numero]
+                images_suivante = scene_frame_counts[numero + 1]
+                combien = min(duree_images, images_suivante)
+
+                if combien > 0:
+                    with Image.open(frame_paths[debut_suivante - 1]) as fichier:
+                        precedente = fichier.convert("RGB").copy()
+
+                    for rang in range(combien):
+                        chemin = frame_paths[debut_suivante + rang]
+
+                        with Image.open(chemin) as fichier:
+                            courante = fichier.convert("RGB").copy()
+
+                        progression = (rang + 1) / combien
+
+                        if transition == "zoom":
+                            melange = zoom_frame(precedente, courante, progression)
+                        else:
+                            melange = slide_frame(precedente, courante, progression)
+
+                        melange.save(
+                            chemin, format="PNG", optimize=False, compress_level=1
+                        )
+
+                depart = debut_suivante
 
         report(0.97, "Encodage du fichier MP4…")
 

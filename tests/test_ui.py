@@ -601,3 +601,29 @@ def test_teinte_absente_en_colorisation_auto(workspace):
 
     # Colorisation + auto => Aucune (crayon seul) => pas de main, pas de teinte
     assert not any((s.key or "") == "export_hand_tone" for s in at.selectbox)
+
+
+def test_transition_zoom_et_glissement(workspace):
+    at = _app_with_scenes()
+
+    boite = next(
+        s for s in at.selectbox if s.label == "Transition entre les scènes"
+    )
+    assert boite.options == ["Coupure", "Fondu", "Zoom", "Glissement"]
+
+    boite.set_value("zoom")
+    at = at.run()
+    # le projet vient d'être enregistré : son slug change, les clés des
+    # widgets sont recréées au rendu suivant.
+    at = at.run()
+
+    assert at.session_state["project_transition"] == "zoom"
+    assert _project()["transition"] == "zoom"
+
+    next(
+        s for s in at.selectbox if s.label == "Transition entre les scènes"
+    ).set_value("slide")
+    at = at.run()
+
+    assert at.session_state["project_transition"] == "slide"
+    assert _project()["transition"] == "slide"

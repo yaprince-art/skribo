@@ -665,3 +665,21 @@ Les widgets Streamlit gardent leur état en session : gen_text, gen_picto, les u
 ## Vérifications
 
 * 237 tests passent (234 + 3 tests logos).
+
+# DEVLOG — Deux nouvelles transitions : Zoom et Glissement (0,5 s)
+
+## Date
+
+27 décembre 2026
+
+## Réalisé
+
+* core/transitions.py : zoom_frame (la scène suivante part à 86 % puis grossit jusqu'à 100 %, avec un fondu doux), slide_frame (elle glisse depuis la droite par-dessus la scène précédente), transition_frame_count = arrondi(fps × 0,5 s), au moins 2.
+* video_builder.py : TRANSITIONS vaut cut / fade / zoom / slide ; build_film applique Zoom ou Glissement aux premières images de la scène suivante, composées avec la dernière image de la précédente (nombre d'images et durées inchangés). Coupure et Fondu (0,3 s) restent exactement comme avant.
+* core/project_store.py : TRANSITIONS accepte zoom et slide.
+* app.py : le sélecteur « Transition entre les scènes », en haut de Scènes, propose Coupure / Fondu / Zoom / Glissement (réglage global, pas de surcharge par scène). Aide : Zoom et Glissement durent 0,5 s.
+* Tests : tests/test_transitions.py (5), persistance, interface (4 options), export réel en zoom et en slide ; deux tests qui prenaient « zoom » pour une valeur invalide utilisent maintenant « bizarre ».
+
+## Vérifications
+
+* 246 tests passent.

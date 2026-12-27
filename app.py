@@ -136,6 +136,13 @@ HAND_SIZE_LABELS = {
 }
 HAND_TONE_LABELS = {"claire": "Claire", "moyenne": "Moyenne", "foncee": "Foncée"}
 
+TRANSITION_LABELS = {
+    "cut": "Coupure",
+    "fade": "Fondu",
+    "zoom": "Zoom",
+    "slide": "Glissement",
+}
+
 if "voice" not in st.session_state:
     st.session_state.voice = {"audio": "", "cuts": []}
 
@@ -874,12 +881,19 @@ with tab_scenes:
     col_t1, col_t2, col_t3 = st.columns([1, 1, 1])
 
     with col_t1:
+        transition_choix = list(TRANSITION_LABELS)
+        transition_actuelle = st.session_state.project_transition
+        if transition_actuelle not in transition_choix:
+            transition_actuelle = "cut"
+
         transition_choice = st.selectbox(
             "Transition entre les scènes",
-            ["cut", "fade"],
-            index=0 if st.session_state.project_transition == "cut" else 1,
-            format_func=lambda value: "Coupure" if value == "cut" else "Fondu",
-            key=f"scene_transition_{st.session_state.project_slug}"
+            transition_choix,
+            index=transition_choix.index(transition_actuelle),
+            format_func=lambda value: TRANSITION_LABELS[value],
+            key=f"scene_transition_{st.session_state.project_slug}",
+            help="Zoom et Glissement durent 0,5 s. "
+                 "Coupure et Fondu gardent leur comportement d'origine."
         )
 
         if transition_choice != st.session_state.project_transition:

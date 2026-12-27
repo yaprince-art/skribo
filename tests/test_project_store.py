@@ -107,7 +107,7 @@ def test_transition_enregistree(workspace):
 
 
 def test_transition_inconnue_retombe_sur_cut(workspace):
-    save_project("Bizarre", scenes(), transition="zoom")
+    save_project("Bizarre", scenes(), transition="bizarre")
 
     assert load_project("bizarre")["transition"] == "cut"
 
@@ -361,3 +361,11 @@ def test_teinte_inconnue_retombe_sur_moyenne(workspace):
     save_project("Bizarre", scenes(), hand_tone="bidon")
 
     assert load_project("bizarre")["hand_tone"] == "moyenne"
+
+
+def test_transitions_zoom_et_glissement_enregistrees(workspace):
+    save_project("Zoom", scenes(), transition="zoom")
+    assert load_project("zoom")["transition"] == "zoom"
+
+    save_project("Glisse", scenes(), transition="slide")
+    assert load_project("glisse")["transition"] == "slide"

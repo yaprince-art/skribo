@@ -166,3 +166,19 @@ def test_export_avec_main_illustree(workspace, scene_factory):
 
     assert Path(infos["path"]).exists()
     assert tuple(infos["size"]) == (180, 320)
+
+
+@pytest.mark.parametrize("transition", ["zoom", "slide"])
+def test_export_transitions_animees(workspace, scene_factory, transition):
+    scenes = [
+        scene_factory(1, duration=0.75),
+        scene_factory(2, duration=0.75),
+    ]
+
+    infos = build_film(
+        scenes, f"output/{transition}.mp4", fps=FPS, size=SMALL, transition=transition
+    )
+
+    assert Path(infos["path"]).exists()
+    assert infos["transition"] == transition
+    assert infos["frames"] == 12
