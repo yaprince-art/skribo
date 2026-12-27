@@ -55,7 +55,15 @@ def workspace(tmp_path, monkeypatch):
     images = tmp_path / "assets" / "images"
     images.mkdir(parents=True)
 
-    shutil.copy2(ROOT / "assets/images/logo.png", images / "logo.png")
+    for logo_name in (
+        "logo.png", "logo_clair.png", "logo_sombre.png",
+        "logo_icone.png", "logo_icone_256.png", "logo.ico",
+    ):
+        logo_src = ROOT / "assets/images" / logo_name
+
+        if logo_src.exists():
+            shutil.copy2(logo_src, images / logo_name)
+
     shutil.copy2(ROOT / "assets/images/hand.png", images / "hand.png")
 
     # Nouveaux assets illustrés (mains au crayon, 3 teintes + crayon seul).

@@ -642,3 +642,26 @@ Les widgets Streamlit gardent leur état en session : gen_text, gen_picto, les u
 ## Vérifications
 
 * 234 tests passent (dont nouveaux : ancres, résolution par style, surcharges, overlays, UI, export réel).
+
+# DEVLOG — Nouveaux logos : clair, sombre (sidebar) et icône
+
+## Date
+
+27 décembre 2026
+
+## Réalisé
+
+* assets/images/logo_clair.png : logo clair détouré (JPEG 1024×576 fourni -> 612×386 RGBA, fond transparent).
+* assets/images/logo_sombre.png : logo sombre détouré (-> 771×244 RGBA).
+* assets/images/logo_icone.png : icône seule détourée (856×856 RGBA ; le crayon blanc intérieur est conservé) + logo_icone_256.png + logo.ico multi-tailles.
+* app.py : page_icon = icône seule (favicon / onglet) ; en-tête d'accueil = logo clair dans une colonne (largeur souple : desktop et mobile) ; sidebar = logo sombre en haut à gauche.
+* .streamlit/config.toml : [theme.sidebar] bleu nuit (#15274F), texte clair (#F4F7FF), widgets (#1E3255), accent (#8B7BFF) — la sidebar passe de blanche à bleu nuit pour accueillir le logo sombre.
+* tests/test_logos.py : transparence, proportions, icône carrée + .ico.
+
+## Note
+
+* Il n'y a pas encore de page de connexion (comptes reportés) : le logo clair est utilisé sur l'en-tête / accueil clair et servira tel quel pour la future page de connexion.
+
+## Vérifications
+
+* 237 tests passent (234 + 3 tests logos).

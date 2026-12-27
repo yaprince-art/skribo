@@ -6,6 +6,13 @@ secondaryBackgroundColor="#FFFFFF"
 textColor="#08162F"
 font="sans serif"
 
+[theme.sidebar]
+primaryColor="#8B7BFF"
+backgroundColor="#15274F"
+secondaryBackgroundColor="#1E3255"
+textColor="#F4F7FF"
+borderColor="#2D4670"
+
 [server]
 headless=true
 

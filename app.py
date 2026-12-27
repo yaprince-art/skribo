@@ -51,9 +51,11 @@ from video_builder import ExportError, build_film, safe_film_name
 # CONFIGURATION
 # ============================================================
 
+_icone = Path("assets/images/logo_icone.png")
+
 st.set_page_config(
-    page_title="SKRIBO Studio",
-    page_icon="✏️",
+    page_title="Skribo Studio",
+    page_icon=str(_icone) if _icone.exists() else "✏️",
     layout="wide"
 )
 
@@ -461,6 +463,11 @@ def start_blank_project(name):
 
 with st.sidebar:
 
+    logo_sombre = Path("assets/images/logo_sombre.png")
+
+    if logo_sombre.exists():
+        st.image(str(logo_sombre), width="stretch")
+
     st.header("💾 Projet")
 
     st.markdown(f"**{st.session_state.project_name}**")
@@ -600,17 +607,29 @@ with st.sidebar:
 # EN-TÊTE
 # ============================================================
 
-logo = Path("assets/images/logo.png")
+logo_clair = Path("assets/images/logo_clair.png")
 
-col1, col2 = st.columns([1, 5])
+if logo_clair.exists():
+    col_logo, col_tagline = st.columns([1, 2])
 
-with col1:
-    if logo.exists():
-        st.image(str(logo), width=80)
+    with col_logo:
+        st.image(str(logo_clair), width="stretch")
 
-with col2:
-    st.title("SKRIBO Studio")
-    st.caption("Un trait. Une scène. Une histoire.")
+    with col_tagline:
+        st.write("")
+        st.caption("Un trait. Une scène. Une histoire.")
+else:
+    logo = Path("assets/images/logo.png")
+
+    col1, col2 = st.columns([1, 5])
+
+    with col1:
+        if logo.exists():
+            st.image(str(logo), width=80)
+
+    with col2:
+        st.title("SKRIBO Studio")
+        st.caption("Un trait. Une scène. Une histoire.")
 
 st.divider()
 
